@@ -1,0 +1,68 @@
+{
+  "schema": "pqc.auth-interop-run.v1",
+  "openssl": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+  "pqc_binary_sha256": "7e0f658419116b9acec783f93820b592017530fc314fdf23a5077b5dcdac03aa",
+  "results": [
+    {
+      "algorithm": "ML-DSA-44",
+      "independent_signature_verifier": "pqc/CIRCL",
+      "certificate_sha256": "3cc0ba9af8d0338b3a891b45875cdab4fc9d0b3d5fed1442ca124ccb0572a5fb",
+      "tls_client_and_server": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+      "tls_version": "TLS 1.3",
+      "group": "X25519MLKEM768",
+      "certificate_authentication": "ML-DSA-44",
+      "integrated_observer_tested": true,
+      "positive": true,
+      "negative_checks": [
+        "corrupt signature",
+        "wrong issuer",
+        "untrusted CA",
+        "wrong hostname",
+        "classical signature downgrade"
+      ]
+    },
+    {
+      "algorithm": "ML-DSA-65",
+      "independent_signature_verifier": "pqc/CIRCL",
+      "certificate_sha256": "fafa089fb8058a406257b2d3f0fce61da445242349a3dcfc4390f9cba2399706",
+      "tls_client_and_server": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+      "tls_version": "TLS 1.3",
+      "group": "X25519MLKEM768",
+      "certificate_authentication": "ML-DSA-65",
+      "integrated_observer_tested": true,
+      "positive": true,
+      "negative_checks": [
+        "corrupt signature",
+        "wrong issuer",
+        "untrusted CA",
+        "wrong hostname",
+        "classical signature downgrade"
+      ]
+    },
+    {
+      "algorithm": "ML-DSA-87",
+      "independent_signature_verifier": "pqc/CIRCL",
+      "certificate_sha256": "6862bea46bc6114611e27edcb252668862d96ad9017b422cad6422a9f05a24b6",
+      "tls_client_and_server": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+      "tls_version": "TLS 1.3",
+      "group": "X25519MLKEM768",
+      "certificate_authentication": "ML-DSA-87",
+      "integrated_observer_tested": true,
+      "positive": true,
+      "negative_checks": [
+        "corrupt signature",
+        "wrong issuer",
+        "untrusted CA",
+        "wrong hostname",
+        "classical signature downgrade"
+      ]
+    },
+    {
+      "algorithm": "ML-DSA-87 leaf / P-384 issuer",
+      "positive": true,
+      "authentication": "mixed",
+      "integrated_observer_tested": true
+    }
+  ],
+  "scope": "Loopback OpenSSL TLS plus independent CIRCL certificate-signature verification; no browser acceptance or hardware certification claimed"
+}

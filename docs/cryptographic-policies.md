@@ -52,8 +52,9 @@ as trust evidence. Presented certificates remain a separate observation. Missing
 or unverified paths leave trust-anchor assessment `unknown`. All captured paths
 are checked conservatively by the cryptographic policy.
 
-The negotiated handshake signature scheme remains unobserved and `unknown`, even
-when all visible algorithms match. A single handshake does not enumerate every
+The default Go observer leaves the negotiated handshake signature `unknown`, even
+when all visible algorithms match. The optional [OpenSSL observer](authentication-observation.md)
+assesses the actual signature on a fresh handshake against the same pinned rules. A single handshake does not enumerate every
 server configuration. Pure ML-KEM and PQ certificate authentication are not added
 to the underlying Go TLS stack by this assessment feature.
 

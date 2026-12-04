@@ -64,11 +64,14 @@ var (
 )
 
 type (
-	CryptoPolicy     = core.CryptoPolicy
-	CryptoFinding    = core.CryptoFinding
-	CryptoAssessment = core.CryptoAssessment
-	Algorithm        = core.Algorithm
-	KeyUse           = core.KeyUse
+	TLSObserver           = core.TLSObserver
+	TLSAuthentication     = core.TLSAuthentication
+	OpenSSLInspectOptions = core.OpenSSLInspectOptions
+	CryptoPolicy          = core.CryptoPolicy
+	CryptoFinding         = core.CryptoFinding
+	CryptoAssessment      = core.CryptoAssessment
+	Algorithm             = core.Algorithm
+	KeyUse                = core.KeyUse
 
 	Envelope          = core.Envelope
 	SignatureEnvelope = core.SignatureEnvelope
@@ -336,4 +339,9 @@ func ApplyCryptoPolicy(report *InventoryReport, id string) error {
 
 func EvaluateTLSBrowserPolicy(report TLSReport, now time.Time) TLSBrowserAssessment {
 	return core.EvaluateTLSBrowserPolicy(report, now)
+}
+
+// EvaluateTLSAuthentication classifies observed handshake and verified path algorithms.
+func EvaluateTLSAuthentication(report TLSReport) TLSAuthentication {
+	return core.EvaluateTLSAuthentication(report)
 }

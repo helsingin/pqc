@@ -1,0 +1,102 @@
+{
+  "schema": "pqc.mtc-browser-interop.v1",
+  "browser": "Chromium 156.0.8078.129 built on Debian GNU/Linux 13 (trixie)",
+  "openssl": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)",
+  "packages": [
+    "chromium=156.0.8078.129-1~deb13u1",
+    "openssl=3.5.10-1~deb13u1"
+  ],
+  "source_revision": "f99228887d21c084b004465ef4c6cabbf6c4b968",
+  "wire_version": "plants-05",
+  "trust_config_sha256": "f94b8f7248c17e8209d4a46464c24273deb58e554047ef3634232c633887ced5",
+  "signer_set_timestamp": 1796410358,
+  "tls_version": "TLS 1.3",
+  "server_permitted_group": "X25519MLKEM768",
+  "server_permitted_signature": "mldsa65",
+  "results": [
+    {
+      "case": "accepted",
+      "accepted": true,
+      "certificate_pem_sha256": "2b42ef93c8568097956e6a6a724afb919fcb998ab1849ae9799d2413a80e5b74",
+      "error": null,
+      "mirror_policy": [
+        {
+          "is_valid": true,
+          "reason": "mirror policy satisfied",
+          "verified_cosigners": [
+            {
+              "id": "32473.2.2",
+              "status": "satisfies policy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "wrong-name",
+      "accepted": false,
+      "certificate_pem_sha256": "2b42ef93c8568097956e6a6a724afb919fcb998ab1849ae9799d2413a80e5b74",
+      "error": "ERR_CERT_COMMON_NAME_INVALID",
+      "mirror_policy": [
+        {
+          "is_valid": true,
+          "reason": "mirror policy satisfied",
+          "verified_cosigners": [
+            {
+              "id": "32473.2.2",
+              "status": "satisfies policy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "expired",
+      "accepted": false,
+      "certificate_pem_sha256": "a86a22ee85bfde05caaba0dc3227e2ff2d280ddab20ce34a516551293d2db3e6",
+      "error": "ERR_CERT_DATE_INVALID",
+      "mirror_policy": [
+        {
+          "is_valid": true,
+          "reason": "mirror policy satisfied",
+          "verified_cosigners": [
+            {
+              "id": "32473.2.2",
+              "status": "satisfies policy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "corrupt-proof",
+      "accepted": false,
+      "certificate_pem_sha256": "389e01171e7ecb6d29fdc6a589edadb3a1388dbbf98db28588d2779f5de61340",
+      "error": "ERR_CERT_AUTHORITY_INVALID",
+      "mirror_policy": []
+    },
+    {
+      "case": "missing-mirror",
+      "accepted": false,
+      "certificate_pem_sha256": "de6b8751b3641cd65c46fa2970e6e105650d60b91f7aaf119f968e85c2a94fd0",
+      "error": "ERR_CERT_AUTHORITY_INVALID",
+      "mirror_policy": [
+        {
+          "is_valid": false,
+          "reason": "policy not satisfied",
+          "verified_cosigners": []
+        }
+      ]
+    },
+    {
+      "case": "untrusted-issuer",
+      "accepted": false,
+      "certificate_pem_sha256": "2b42ef93c8568097956e6a6a724afb919fcb998ab1849ae9799d2413a80e5b74",
+      "error": "ERR_CERT_AUTHORITY_INVALID",
+      "mirror_policy": []
+    }
+  ],
+  "scope": "Experimental plants-05 MTC browser authentication with fresh test-only CA and independent mirror, explicit VerifyMTCs/TestRootStore features and local DNS mapping; no public-Web trust, newer-draft browser acceptance, external audit or certification claim",
+  "generator_sha256": "deb5dedd66300aeebe977106497362933fdf378cf3b74a160894ec0757eb2a6f",
+  "go_version": "go version go1.27.4 darwin/arm64"
+}

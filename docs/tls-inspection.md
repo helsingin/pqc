@@ -55,3 +55,6 @@ Chrome P-256 CA rule to these paths. It is included in JSON and TLS text output.
 See [December 2026 guidance](pqc-migration-2026.md) for interpretation and limits.
 See [cryptographic policies](cryptographic-policies.md) for rule versions and
 transport enforcement in the CLI and daemon.
+
+See [authentication observation](authentication-observation.md) for the optional
+OpenSSL helper, v2 matrix compatibility and `--require-pq-authentication` gate.

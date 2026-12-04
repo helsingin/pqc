@@ -249,3 +249,89 @@ func FuzzDecodeMatrix(f *testing.F) {
 	f.Add([]byte(`{"schema":"pqc.probe-matrix.v1"}`))
 	f.Fuzz(func(t *testing.T, b []byte) { _, _ = DecodeMatrix(b) })
 }
+
+func TestLegacyMatricesCannotClaimPQAuthentication(t *testing.T) {
+	m := matrixFixture(t)
+	m.Schema = LegacyMatrixSchema
+	m.Plan.Schema = LegacyPlanSchema
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := DecodeMatrix(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := Gate{RequiredProfiles: []string{"hybrid"}, RequirePQAuthentication: true, MaxAgeSeconds: 3600}
+	result, err := EvaluateGate(old, gate, time.Now())
+	if err != nil || result.Pass {
+		t.Fatalf("legacy unknown authentication passed: %+v %v", result, err)
+	}
+	m.Probes[0].Report.HandshakeSignature = "mldsa65"
+	if m.Validate() == nil {
+		t.Fatal("Go observer accepted invented handshake")
+	}
+	m = matrixFixture(t)
+	m.Schema = "pqc.probe-matrix.v999"
+	if m.Validate() == nil {
+		t.Fatal("future schema accepted")
+	}
+	m = matrixFixture(t)
+	m.Plan.Observer = &Observer{Backend: "openssl", HelperSHA256: strings.Repeat("a", 64)}
+	if _, err := ProbeMatrix(context.Background(), m.Plan); err == nil {
+		t.Fatal("plan authorized executing helper without caller runtime trust")
+	}
+}
+
+func TestObserverAuthenticationClaimsAreRecomputed(t *testing.T) {
+	m := matrixFixture(t)
+	hash := strings.Repeat("a", 64)
+	m.Plan.Observer = &Observer{Backend: "openssl", HelperSHA256: hash}
+	for i := range m.Probes {
+		r := m.Probes[i].Report
+		if r == nil {
+			continue
+		}
+		r.Observer = &pqc.TLSObserver{Backend: "openssl", Version: "fixture", HelperSHA256: hash}
+		r.HandshakeSignature = "ecdsa_secp256r1_sha256"
+		auth := pqc.EvaluateTLSAuthentication(*r)
+		r.Authentication = &auth
+	}
+	if err := m.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	before := cloneMatrix(t, m)
+	m.Probes[0].Report.Authentication.Status = "post_quantum"
+	if m.Validate() == nil {
+		t.Fatal("invented PQ authentication accepted")
+	}
+	m = cloneMatrix(t, before)
+	m.Probes[0].Report.Observer.HelperSHA256 = strings.Repeat("b", 64)
+	if m.Validate() == nil {
+		t.Fatal("wrong observer provenance accepted")
+	}
+	m = cloneMatrix(t, before)
+	m.Probes[0].Report.SessionResumed = true
+	if m.Validate() == nil {
+		t.Fatal("resumed connection accepted")
+	}
+	m = cloneMatrix(t, before)
+	m.Probes[0].Report.HandshakeSignature = "future-scheme"
+	auth := pqc.EvaluateTLSAuthentication(*m.Probes[0].Report)
+	m.Probes[0].Report.Authentication = &auth
+	diff, err := Compare(before, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, d := range diff.Differences {
+		for _, f := range d.Fields {
+			if f == "handshake_signature" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("signature change omitted")
+	}
+}
