@@ -197,3 +197,10 @@ as new fixtures; do not regenerate them merely to make a failing check pass.
 The withdrawn v0.2.2 release's token-provider results are historical and do not
 describe the current package, which no longer includes that provider. Current
 software and interoperability checks must be rerun for each release candidate.
+
+## CLI workflow
+
+`pqc evidence policy`, `sign`, `verify` and `inspect` expose this format without
+changing its trust model. See the [migration workflow](migration-workflow.md) for
+required ML-DSA + SLH-DSA signatures, exact-byte payload handling and offline
+verification with separately provisioned policy/public keys.

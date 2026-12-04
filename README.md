@@ -51,9 +51,26 @@ fallback; standalone X25519/P-256-only peers must upgrade.
 See [December 2026 migration guidance](docs/pqc-migration-2026.md) for CIRG's
 recommendations, browser-rule scope and transport compatibility details.
 
+## Integrated migration workflow (unreleased)
+
+- Repeat bounded TLS probe matrices and compare saved observations.
+- Reassess pinned PQ/CNSA and browser rules without overwriting original findings.
+- Export CycloneDX 1.6 CBOM and sign portable evidence with required ML-DSA and
+  SLH-DSA signatures; verify offline using separately trusted public material.
+- Test real ML-DSA certificate/TLS authentication and pinned experimental MTC
+  proofs, with explicit limits on what each test establishes.
+- Run release assurance checks, build checksummed candidates and generate CI
+  provenance; use the prepared external-review package for independent review.
+
+Start with the [migration workflow](docs/migration-workflow.md),
+[authentication interoperability](docs/authentication-interop.md), and
+[validation record](docs/migration-validation.md). See [security scope](SECURITY.md)
+and the [external review package](docs/external-review.md); no independent audit
+has been completed for this increment.
+
 ## Install
 
-Requires Go 1.26 or newer.
+Requires Go 1.26.11 or newer; use a patched release (Go 1.27.4 on the 1.27 branch).
 
 ```sh
 go install github.com/helsingin/pqc/cmd/pqc@latest

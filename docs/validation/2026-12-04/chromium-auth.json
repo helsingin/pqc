@@ -1,0 +1,15 @@
+{
+  "schema": "pqc.browser-auth-interop.v1",
+  "browser": "Chromium 156.0.8078.129 built on Debian GNU/Linux 13 (trixie)",
+  "openssl": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)",
+  "packages": [
+    "chromium=156.0.8078.129-1~deb13u1",
+    "openssl=3.5.10-1~deb13u1"
+  ],
+  "results": [
+    "trusted ML-DSA-65 chain authenticated",
+    "wrong hostname rejected",
+    "untrusted CA rejected"
+  ],
+  "scope": "Private-PKI ML-DSA-65 TLS authentication in a disposable browser profile; server permits only TLS 1.3, X25519MLKEM768 and mldsa65; no public-Web PKI or MTC browser acceptance claimed"
+}

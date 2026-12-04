@@ -63,3 +63,15 @@ builds. The disposable SoftHSM interoperability test used Go 1.26.11
 on Linux arm64 and verified Keyman's ML-DSA-65/87 and SLH-DSA-SHA2-192s/256s
 signatures with the local pqc checkout. This establishes primitive compatibility,
 not an OpenBao adapter or hardware-HSM certification.
+
+## Migration workflow boundaries
+
+`migration/` captures bounded, caller-authorized TLS observations and provides
+pure offline comparisons, pinned-rule impact, gates and CBOM export. `evidence/`
+continues to own strict portable signature verification; its CLI uses existing
+signing providers. `interop/` owns explicitly scoped wire checks and the
+caller-trusted external MTC verifier boundary. None of these packages creates a
+central custody service, scheduling engine, issuance service or inventory graph.
+See the [migration workflow](migration-workflow.md),
+[authentication interoperability](authentication-interop.md) and
+[external-review package](external-review.md).

@@ -1,0 +1,29 @@
+{
+  "schema": "pqc.mtc-interop-run.v1",
+  "source_draft": "plants-09",
+  "wire_version": "plants-07",
+  "repository": "https://github.com/ietf-plants-wg/merkle-tree-certs.git",
+  "revision": "f99228887d21c084b004465ef4c6cabbf6c4b968",
+  "go_version": "go version go1.27.4 darwin/arm64",
+  "verifier_sha256": "deb5dedd66300aeebe977106497362933fdf378cf3b74a160894ec0757eb2a6f",
+  "positive": {
+    "schema": "pqc.mtc-proof-interop.v1",
+    "draft": "plants-07",
+    "verifier_sha256": "deb5dedd66300aeebe977106497362933fdf378cf3b74a160894ec0757eb2a6f",
+    "certificate_sha256": "1ead85c6a90fb728f7f9f1ee1ae894b20f8d029fd8193a24571aa98c719e1fc0",
+    "ca_sha256": "42b423130038de30a1d48f597040413327bd6c6e8f2cd1d06711e0acb21f5415",
+    "policy_sha256": "1a12ed7e75aebc0914ac2a9926299b9b1ded4b5c15eb346158648f0fb0a4af99",
+    "proof_verified": true,
+    "verified_at": "2026-12-04T18:23:52.441906Z",
+    "output": "<temporary>/cert.pem: OK\n- Cosigned by:\n    32473.1\n    32473.2.2\n- Cosigner groups satisfied:\n\n",
+    "scope": "Experimental MTC proof/cosigner-policy verification only; not full X.509 validation, TLS authentication or browser acceptance"
+  },
+  "negative_checks": [
+    "missing CA and mirror cosignatures",
+    "corrupted inclusion proof",
+    "missing required mirror",
+    "wrong verifier digest"
+  ],
+  "browser_tested": false,
+  "scope": "External wire MTC proof/cosigner-policy verification; not complete X.509 validation or a browser acceptance result"
+}

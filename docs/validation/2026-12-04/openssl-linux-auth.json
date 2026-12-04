@@ -1,0 +1,59 @@
+{
+  "schema": "pqc.auth-interop-run.v1",
+  "openssl": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+  "pqc_binary_sha256": "c3305fc09ad2b969a1f0c1ce8c27a858af44d0cf94437de74b5e7f5228e56a6c",
+  "results": [
+    {
+      "algorithm": "ML-DSA-44",
+      "independent_signature_verifier": "pqc/CIRCL",
+      "certificate_sha256": "a0b3c4853a97abb719865fb02727c5874acb8fd7671af6b396c2dd9eb92b5e5a",
+      "tls_client_and_server": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+      "tls_version": "TLS 1.3",
+      "group": "X25519MLKEM768",
+      "certificate_authentication": "ML-DSA-44",
+      "positive": true,
+      "negative_checks": [
+        "corrupt signature",
+        "wrong issuer",
+        "untrusted CA",
+        "wrong hostname",
+        "classical signature downgrade"
+      ]
+    },
+    {
+      "algorithm": "ML-DSA-65",
+      "independent_signature_verifier": "pqc/CIRCL",
+      "certificate_sha256": "3cb29b244d0722abc9887aae91274c71598f8d581da206edce4aeea2d88cfa58",
+      "tls_client_and_server": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+      "tls_version": "TLS 1.3",
+      "group": "X25519MLKEM768",
+      "certificate_authentication": "ML-DSA-65",
+      "positive": true,
+      "negative_checks": [
+        "corrupt signature",
+        "wrong issuer",
+        "untrusted CA",
+        "wrong hostname",
+        "classical signature downgrade"
+      ]
+    },
+    {
+      "algorithm": "ML-DSA-87",
+      "independent_signature_verifier": "pqc/CIRCL",
+      "certificate_sha256": "f1e95719e47feb5451ddc52b9970cb68a81ee171ab249785c61a59083b68be38",
+      "tls_client_and_server": "OpenSSL 3.5.7 9 Jun 2026 (Library: OpenSSL 3.5.7 9 Jun 2026)",
+      "tls_version": "TLS 1.3",
+      "group": "X25519MLKEM768",
+      "certificate_authentication": "ML-DSA-87",
+      "positive": true,
+      "negative_checks": [
+        "corrupt signature",
+        "wrong issuer",
+        "untrusted CA",
+        "wrong hostname",
+        "classical signature downgrade"
+      ]
+    }
+  ],
+  "scope": "Loopback OpenSSL TLS plus independent CIRCL certificate-signature verification; no browser acceptance or hardware certification claimed"
+}

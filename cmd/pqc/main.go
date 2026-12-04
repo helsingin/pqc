@@ -38,6 +38,12 @@ func (a *app) run(args []string) int {
 	}
 
 	switch args[0] {
+	case "interop":
+		return a.runInterop(args[1:])
+	case "migration":
+		return a.runMigration(args[1:])
+	case "evidence":
+		return a.runEvidence(args[1:])
 	case "keys":
 		return a.runKeys(args[1:])
 	case "encrypt":
@@ -99,6 +105,9 @@ func (a *app) failWithUsage(err error) int {
 
 func (a *app) printUsage() {
 	_, _ = fmt.Fprint(a.stderr, `Usage:
+  pqc interop help
+  pqc migration help
+  pqc evidence help
   pqc keys create --type ml-kem-768 --id service-a
   pqc keys create --type ml-dsa-65 --id signer-a
   pqc keys list

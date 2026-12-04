@@ -14,6 +14,12 @@ to an explicit trusted signer policy with required multiple signatures, wrap its
 exact serialized bytes using [evidence v2](evidence-v2.md). This is a separate
 signed statement, not an in-place change to historical artifacts.
 
+Real wire interoperability is a separate boundary: `pqc interop` checks actual
+ML-DSA DER certificate signatures and invokes a digest-pinned experimental MTC
+proof verifier. The existing modeled JSON `mtc` profile retains its draft -04
+semantics; it is not silently relabeled as -07/-09 or treated as a browser wire
+certificate. See [authentication interoperability](authentication-interop.md).
+
 ## Commands
 
 ```sh
