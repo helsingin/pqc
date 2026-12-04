@@ -34,8 +34,7 @@ The portable Go build remains independent of OpenSSL; its optional helper is bui
 locally from source.
 
 This major release establishes the integrated migration and evidence workflow as
-the release baseline. The initial v0.3.1 publication was withdrawn and is
-replaced by v1.0.0.
+the release baseline.
 Migration v2 documents require a v2-capable reader; v1 observations remain readable.
 Experimental certificate profiles retain their documented version and trust scope.
 
