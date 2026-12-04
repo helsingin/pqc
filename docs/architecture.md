@@ -64,10 +64,6 @@ on Linux arm64 and verified Keyman's ML-DSA-65/87 and SLH-DSA-SHA2-192s/256s
 signatures with the local pqc checkout. This establishes primitive compatibility,
 not an OpenBao adapter or hardware-HSM certification.
 
-The v0.3.1 GitHub release and tag were removed on December 4, 2026 to replace
-the patch designation with the v1.0.0 major release. The Go module retracts
-v0.3.1; that version must not be reused, including where external caches retain it.
-
 ## Migration workflow boundaries
 
 `migration/` captures bounded, caller-authorized TLS observations and provides
