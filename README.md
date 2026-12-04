@@ -1,7 +1,5 @@
 # Post-Quantum Cryptography Toolkit
 
-![Editorial image of a secure operations environment with post-quantum cryptography infrastructure](docs/assets/pqc-hero.jpg)
-
 `pqc` lets you:
 
 - Manage post-quantum cryptography keys.
