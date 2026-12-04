@@ -24,14 +24,20 @@ service audit belong to OpenBao. This toolkit supplies cryptographic operations,
 assessment and portable evidence; Keyman supplies PKCS#11 token operations.
 See [architecture and scope](docs/architecture.md) for the integration boundary.
 
-## Release v0.3.1
+## Release v1.0.0
 
-[v0.3.1](https://github.com/helsingin/pqc/releases/tag/v0.3.1) adds integrated
+[v1.0.0](https://github.com/helsingin/pqc/releases/tag/v1.0.0) brings integrated
 OpenSSL authentication observation, migration gates/CBOM/signed evidence, and
 experimental MTC browser acceptance and rejection tests with explicit wire and
 trust scope. See [authentication observation](docs/authentication-observation.md).
 The portable Go build remains independent of OpenSSL; its optional helper is built
 locally from source.
+
+This major release establishes the integrated migration and evidence workflow as
+the release baseline. It supersedes the initial v0.3.1 publication of this
+implementation; that version remains available for existing references.
+Migration v2 documents require a v2-capable reader; v1 observations remain readable.
+Experimental certificate profiles retain their documented version and trust scope.
 
 The preceding v0.3.0 added:
 
