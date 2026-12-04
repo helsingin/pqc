@@ -17,7 +17,7 @@ Use it to turn a post-quantum cryptography migration plan into working systems:
 generate keys, rotate versions, protect data, inspect real endpoints, and
 preserve repeatable evidence for engineering, vendor, and compliance reviews.
 
-The unreleased [`evidence` package](docs/evidence-v2.md) provides strict verification
+The [`evidence` package](docs/evidence-v2.md) provides strict verification
 and required multiple signatures. Its separate v2 format binds the payload,
 metadata and complete signer policy. Verification needs public material only.
 
@@ -26,7 +26,24 @@ service audit belong to OpenBao. This toolkit supplies cryptographic operations,
 assessment and portable evidence; Keyman supplies PKCS#11 token operations.
 See [architecture and scope](docs/architecture.md) for the integration boundary.
 
+## Release v0.3.0
+
+[v0.3.0](https://github.com/helsingin/pqc/releases/tag/v0.3.0) adds:
+
+- ML-KEM-1024 envelopes with HKDF-SHA384 and AES-256-GCM, preserving existing
+  ML-KEM-768 ciphertext compatibility.
+- Versioned PQC and CNSA algorithm assessments for keys and TLS observations.
+- Required hybrid PQ key exchange for CLI/daemon transport, with classical
+  fallback disabled when requested.
+- Separate authentication findings so hybrid key exchange does not imply
+  post-quantum certificate authentication or CNSA compliance.
+
+Readiness scores now account for authentication gaps and selected cryptographic
+policies. See [policy rules and compatibility](docs/cryptographic-policies.md).
+
 ## Install
+
+Requires Go 1.26 or newer.
 
 ```sh
 go install github.com/helsingin/pqc/cmd/pqc@latest
@@ -43,6 +60,7 @@ make build
 
 ```sh
 pqc keys create --type ml-kem-768 --id service-a
+pqc keys create --type ml-kem-1024 --id service-high
 pqc keys create --type ml-dsa-65 --id signer-a
 pqc keys rotate --id service-a
 pqc keys list
@@ -68,7 +86,12 @@ pqc verify --key signer-a artifact.tar artifact.sig
 ```sh
 pqc tls inspect example.com:443
 pqc tls readiness example.com:443
+pqc tls inspect --crypto-policy cnsa2-2026-v1 example.com:443
 ```
+
+Cryptographic assessment reports key exchange, certificate keys, issuer signatures,
+and authentication coverage separately. See [cryptographic policies](docs/cryptographic-policies.md)
+for policy versions, limitations, and required-PQ transport.
 
 ## Score Readiness
 
@@ -92,6 +115,18 @@ pqcd --addr 127.0.0.1:8080 --token "$PQC_API_TOKEN"
 pqc keys list --remote http://127.0.0.1:8080 --token "$PQC_API_TOKEN"
 ```
 
+For HTTPS transport that requires hybrid PQ key exchange:
+
+```sh
+pqcd --addr 127.0.0.1:8443 --token "$PQC_API_TOKEN" \
+  --tls-cert server.pem --tls-key server-key.pem --tls-require-pqc
+pqc keys list --remote https://localhost:8443 --token "$PQC_API_TOKEN" \
+  --tls-ca ca.pem --tls-require-pqc
+```
+
+Supply a server certificate valid for the hostname and its trusted CA. This mode
+rejects classical-only key exchange; it does not require PQ certificate authentication.
+
 ## Experiment With Certificate And Signature Profiles
 
 ```sh
@@ -104,13 +139,14 @@ pqc verify-artifact artifact.json
 ## Documentation
 
 - [Command-Line Reference](docs/cli.md)
+- [Cryptographic Policies And Required PQ Transport](docs/cryptographic-policies.md)
 - [Artifact Profiles](docs/artifact-profiles.md)
 - [Daemon, HTTP Service, And Transport](docs/daemon-api.md)
 - [SLH-DSA Signing, Compatibility And Measurements](docs/slh-dsa.md)
 
 ## Notes
 
-- Current post-quantum cryptography primitives: `ML-KEM-768`, `ML-DSA-65`,
+- Current post-quantum cryptography primitives: `ML-KEM-768`, `ML-KEM-1024`, `ML-DSA-65`,
   `ML-DSA-87`, `SLH-DSA-SHA2-192s`, and `SLH-DSA-SHA2-256s`.
 - The implementation uses Cloudflare CIRCL for post-quantum cryptography
   primitives and the Go standard library for HKDF and AES-GCM.

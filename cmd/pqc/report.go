@@ -27,6 +27,7 @@ func (l *stringList) Set(value string) error {
 }
 
 type inspectTargetOptions struct {
+	CryptoPolicy  string
 	Targets       stringList
 	TLSServerName string
 	TLSCAFile     string
@@ -36,6 +37,7 @@ type inspectTargetOptions struct {
 }
 
 func registerTargetFlags(fs *flag.FlagSet, opts *inspectTargetOptions) {
+	fs.StringVar(&opts.CryptoPolicy, "crypto-policy", pqc.CryptoPolicyPQC, "cryptographic assessment policy: pqc-v1, cnsa2-2026-v1, cnsa1-transition-2026-v1")
 	fs.Var(&opts.Targets, "target", "TLS endpoint to inspect; repeatable")
 	fs.StringVar(&opts.TLSServerName, "target-server-name", "", "override TLS server name for target inspection")
 	fs.StringVar(&opts.TLSCAFile, "target-ca", "", "CA PEM file for target TLS verification")
@@ -45,6 +47,13 @@ func registerTargetFlags(fs *flag.FlagSet, opts *inspectTargetOptions) {
 }
 
 func buildInventoryReport(ctx context.Context, client commandClient, targetOpts inspectTargetOptions, policyID string) (pqc.InventoryReport, error) {
+	cryptoPolicy := targetOpts.CryptoPolicy
+	if cryptoPolicy == "" {
+		cryptoPolicy = pqc.CryptoPolicyPQC
+	}
+	if _, err := pqc.ResolveCryptoPolicy(cryptoPolicy); err != nil {
+		return pqc.InventoryReport{}, err
+	}
 	var keys []pqc.KeyMetadata
 	if client != nil {
 		var err error
@@ -64,6 +73,7 @@ func buildInventoryReport(ctx context.Context, client commandClient, targetOpts 
 	}
 	for _, target := range targetOpts.Targets {
 		report, err := pqc.InspectTLS(ctx, target, pqc.TLSInspectOptions{
+			CryptoPolicy:       cryptoPolicy,
 			ServerName:         targetOpts.TLSServerName,
 			Timeout:            targetOpts.TLSTimeout,
 			InsecureSkipVerify: targetOpts.TLSInsecure,
@@ -78,6 +88,9 @@ func buildInventoryReport(ctx context.Context, client commandClient, targetOpts 
 	now := time.Now().UTC()
 	report := pqc.BuildInventoryReport(keys, targets, now)
 	if err := pqc.ApplyTLSReadinessPolicy(&report, policyID, now); err != nil {
+		return pqc.InventoryReport{}, err
+	}
+	if err := pqc.ApplyCryptoPolicy(&report, cryptoPolicy); err != nil {
 		return pqc.InventoryReport{}, err
 	}
 	return report, nil
@@ -100,6 +113,7 @@ func inventoryNeedsManager(fs *flag.FlagSet, opts clientOptions, targetCount int
 		"tls-client-key",
 		"tls-insecure-skip-verify",
 		"tls-pqc",
+		"tls-require-pqc",
 	} {
 		if flagWasSet(fs, name) {
 			return true

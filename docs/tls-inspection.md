@@ -33,3 +33,11 @@ add pure ML-KEM groups, ML-DSA certificate authentication or unsupported protoco
 Tests cover classical/hybrid TLS 1.3 profiles, numeric destination pinning,
 hostname validation, single-connection trust failure, public certificate evidence,
 rejection without silent group fallback, invalid options and cancellation.
+
+Inspection now attaches a versioned `crypto_assessment` (default `pqc-v1`).
+`TLSInspectOptions.CryptoPolicy` selects another pinned policy. It assesses the
+observed connection without imposing that policy on the handshake. Certificate
+keys, issuer signatures, and unobserved handshake/trust-path algorithms have
+separate findings; hybrid key exchange does not imply PQ authentication.
+See [cryptographic policies](cryptographic-policies.md) for rule versions and
+transport enforcement in the CLI and daemon.

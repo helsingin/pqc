@@ -27,6 +27,7 @@ func (a *app) runTLS(args []string) int {
 
 func (a *app) runTLSInspect(args []string) int {
 	fs := a.flagSet("pqc tls inspect")
+	cryptoPolicy := fs.String("crypto-policy", pqc.CryptoPolicyPQC, "versioned cryptographic assessment policy")
 	jsonOut := fs.Bool("json", false, "write JSON report")
 	serverName := fs.String("server-name", "", "override TLS server name")
 	caFile := fs.String("ca", "", "CA PEM file for server verification")
@@ -40,6 +41,7 @@ func (a *app) runTLSInspect(args []string) int {
 		return a.failUsage(fmt.Errorf("tls inspect requires HOST:PORT"), a.printTLSUsage)
 	}
 	opts := pqc.TLSInspectOptions{
+		CryptoPolicy:       *cryptoPolicy,
 		ServerName:         *serverName,
 		Timeout:            *timeout,
 		InsecureSkipVerify: *insecure,
@@ -65,6 +67,7 @@ func (a *app) runTLSInspect(args []string) int {
 
 func (a *app) runTLSReadiness(args []string) int {
 	fs := a.flagSet("pqc tls readiness")
+	cryptoPolicy := fs.String("crypto-policy", pqc.CryptoPolicyPQC, "versioned cryptographic assessment policy")
 	jsonOut := fs.Bool("json", false, "write JSON report")
 	policyID := fs.String("policy", pqc.TLSReadinessPolicyPublicWeb2029, "readiness policy")
 	serverName := fs.String("server-name", "", "override TLS server name")
@@ -83,6 +86,7 @@ func (a *app) runTLSReadiness(args []string) int {
 		return a.fail(err)
 	}
 	opts := pqc.TLSInspectOptions{
+		CryptoPolicy:       *cryptoPolicy,
 		ServerName:         *serverName,
 		Timeout:            *timeout,
 		InsecureSkipVerify: *insecure,
@@ -109,6 +113,7 @@ func (a *app) runTLSReadiness(args []string) int {
 }
 
 func printTLSReport(a *app, report pqc.TLSReport) {
+	printCryptoAssessment(a, report.CryptoAssessment)
 	_, _ = fmt.Fprintf(a.stdout, "target: %s\n", report.Target)
 	_, _ = fmt.Fprintf(a.stdout, "tls: %s\n", report.TLSVersion)
 	_, _ = fmt.Fprintf(a.stdout, "cipher_suite: %s\n", report.CipherSuite)
@@ -134,6 +139,7 @@ func printTLSReport(a *app, report pqc.TLSReport) {
 }
 
 func printTLSReadinessReport(a *app, report pqc.TLSReport, readiness pqc.TLSReadiness) {
+	printCryptoAssessment(a, report.CryptoAssessment)
 	_, _ = fmt.Fprintf(a.stdout, "target: %s\n", report.Target)
 	_, _ = fmt.Fprintf(a.stdout, "policy: %s\n", readiness.Policy.ID)
 	_, _ = fmt.Fprintf(a.stdout, "ready_for_47_day_certs: %t\n", readiness.ReadyFor47DayCerts)
@@ -160,7 +166,20 @@ func printTLSReadinessReport(a *app, report pqc.TLSReport, readiness pqc.TLSRead
 
 func (a *app) printTLSUsage() {
 	_, _ = fmt.Fprint(a.stderr, `Usage:
-  pqc tls inspect [--json] [--server-name NAME] HOST:PORT
-  pqc tls readiness [--json] [--policy public-web-2029] [--server-name NAME] HOST:PORT
+  pqc tls inspect [--json] [--crypto-policy POLICY] [--server-name NAME] HOST:PORT
+  pqc tls readiness [--json] [--policy public-web-2029] [--crypto-policy POLICY] [--server-name NAME] HOST:PORT
+
+Cryptographic policies: pqc-v1 (default), cnsa2-2026-v1, cnsa1-transition-2026-v1.
+Assessment does not enforce a transport policy or certify CNSA compliance.
 `)
+}
+
+func printCryptoAssessment(a *app, assessment *pqc.CryptoAssessment) {
+	if assessment == nil {
+		return
+	}
+	fmt.Fprintf(a.stdout, "crypto_policy: %s\ncrypto_status: %s\n", assessment.Policy.ID, assessment.Status)
+	for _, f := range assessment.Findings {
+		fmt.Fprintf(a.stdout, "%s: %s: %s (%s)\n", f.Status, f.Subject, f.Reason, f.Observed)
+	}
 }

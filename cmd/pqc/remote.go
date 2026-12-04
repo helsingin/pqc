@@ -77,7 +77,7 @@ func newRemoteClient(baseURL, token string, tlsOpts clientTLSOptions) (*remoteCl
 
 func newHTTPClient(scheme string, tlsOpts clientTLSOptions) (*http.Client, error) {
 	if scheme != "https" {
-		if tlsOpts.CAFile != "" || tlsOpts.ServerName != "" || tlsOpts.InsecureSkipVerify {
+		if tlsOpts.RequirePQC || tlsOpts.CAFile != "" || tlsOpts.ServerName != "" || tlsOpts.InsecureSkipVerify {
 			return nil, fmt.Errorf("TLS options require an https --remote URL")
 		}
 		return http.DefaultClient, nil
@@ -89,7 +89,19 @@ func newHTTPClient(scheme string, tlsOpts clientTLSOptions) (*http.Client, error
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = cfg
 	transport.ForceAttemptHTTP2 = true
-	return &http.Client{Transport: transport}, nil
+	client := &http.Client{Transport: transport}
+	if tlsOpts.RequirePQC {
+		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if req.URL.Scheme != "https" {
+				return fmt.Errorf("required PQ transport forbids non-HTTPS redirects")
+			}
+			if len(via) >= 10 {
+				return fmt.Errorf("stopped after 10 redirects")
+			}
+			return nil
+		}
+	}
+	return client, nil
 }
 
 func (c *remoteClient) Generate(ctx context.Context, req pqc.GenerateRequest) (*pqc.KeyMetadata, error) {

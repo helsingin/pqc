@@ -52,6 +52,9 @@ func (a *app) printInventoryUsage() {
 	_, _ = fmt.Fprint(a.stderr, `Usage:
   pqc inventory scan [--target HOST:PORT] [--policy public-web-2029] [manager access flags]
 
+Cryptographic assessment:
+  --crypto-policy POLICY             pqc-v1 (default), cnsa2-2026-v1, or cnsa1-transition-2026-v1
+
 Target inspection flags:
   --target HOST:PORT                  TLS endpoint to inspect; repeatable
   --target-server-name NAME           override target TLS server name

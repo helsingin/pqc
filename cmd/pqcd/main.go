@@ -28,6 +28,7 @@ func main() {
 	tlsKey := flag.String("tls-key", os.Getenv("PQC_TLS_KEY"), "TLS server private key PEM file")
 	tlsClientCA := flag.String("tls-client-ca", os.Getenv("PQC_TLS_CLIENT_CA"), "CA PEM file for verifying optional/required client certificates")
 	tlsRequireClientCert := flag.Bool("tls-require-client-cert", getenvBool("PQC_TLS_REQUIRE_CLIENT_CERT", false), "require and verify client TLS certificates")
+	tlsRequirePQC := flag.Bool("tls-require-pqc", getenvBool("PQC_TLS_REQUIRE_PQC", false), "require hybrid PQ key exchange; reject classical fallback")
 	tlsPQC := flag.Bool("tls-pqc", getenvBool("PQC_TLS_PQC", true), "prefer TLS 1.3 hybrid post-quantum key exchange groups")
 	authPolicyPath := flag.String("auth-policy", os.Getenv("PQC_AUTH_POLICY"), "JSON authorization policy mapping identities to operations")
 	flag.Parse()
@@ -61,6 +62,7 @@ func main() {
 		ClientCAFile:      *tlsClientCA,
 		RequireClientCert: *tlsRequireClientCert,
 		PQC:               *tlsPQC,
+		RequirePQC:        *tlsRequirePQC,
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -75,7 +77,9 @@ func main() {
 		TLSConfig: tlsConfig,
 	}
 	if useTLS {
-		if *tlsPQC {
+		if *tlsRequirePQC {
+			log.Printf("pqcd requires hybrid PQ key exchange; classical fallback disabled")
+		} else if *tlsPQC {
 			log.Printf("pqcd TLS hybrid PQC key exchange preferences enabled")
 		}
 		log.Printf("pqcd listening with TLS on %s", *addr)

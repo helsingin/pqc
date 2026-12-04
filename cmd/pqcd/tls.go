@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
+
+	"github.com/helsingin/pqc/internal/tlspolicy"
 )
 
 type serverTLSOptions struct {
@@ -13,10 +15,14 @@ type serverTLSOptions struct {
 	ClientCAFile      string
 	RequireClientCert bool
 	PQC               bool
+	RequirePQC        bool
 }
 
 func buildServerTLSConfig(opts serverTLSOptions) (*tls.Config, bool, error) {
 	if opts.CertFile == "" && opts.KeyFile == "" {
+		if opts.RequirePQC {
+			return nil, false, fmt.Errorf("--tls-require-pqc requires --tls-cert and --tls-key")
+		}
 		if opts.ClientCAFile != "" || opts.RequireClientCert {
 			return nil, false, fmt.Errorf("client certificate options require --tls-cert and --tls-key")
 		}
@@ -34,7 +40,9 @@ func buildServerTLSConfig(opts serverTLSOptions) (*tls.Config, bool, error) {
 		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{cert},
 	}
-	if opts.PQC {
+	if opts.RequirePQC {
+		tlspolicy.RequirePQC(cfg)
+	} else if opts.PQC {
 		cfg.CurvePreferences = hybridPQCPreferredCurves()
 	} else {
 		cfg.CurvePreferences = classicalCurves()

@@ -37,16 +37,18 @@ type AuditCheckpoint struct {
 }
 
 type InventoryEntry struct {
-	ID                   string    `json:"id"`
-	Algorithm            Algorithm `json:"algorithm"`
-	Use                  KeyUse    `json:"use"`
-	Version              int       `json:"version"`
-	CreatedAt            time.Time `json:"created_at"`
-	PublicKeyFingerprint string    `json:"public_key_fingerprint"`
-	RotationAgeHours     int       `json:"rotation_age_hours"`
+	CryptoAssessment     *CryptoAssessment `json:"crypto_assessment,omitempty"`
+	ID                   string            `json:"id"`
+	Algorithm            Algorithm         `json:"algorithm"`
+	Use                  KeyUse            `json:"use"`
+	Version              int               `json:"version"`
+	CreatedAt            time.Time         `json:"created_at"`
+	PublicKeyFingerprint string            `json:"public_key_fingerprint"`
+	RotationAgeHours     int               `json:"rotation_age_hours"`
 }
 
 type InventoryReport struct {
+	CryptoPolicy    string           `json:"crypto_policy,omitempty"`
 	Schema          string           `json:"schema"`
 	CreatedAt       time.Time        `json:"created_at"`
 	Policy          string           `json:"policy,omitempty"`

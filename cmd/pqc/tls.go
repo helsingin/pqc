@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
+
+	"github.com/helsingin/pqc/internal/tlspolicy"
 )
 
 type clientTLSOptions struct {
@@ -14,6 +16,7 @@ type clientTLSOptions struct {
 	ClientKeyFile      string
 	InsecureSkipVerify bool
 	PQC                bool
+	RequirePQC         bool
 }
 
 func buildClientTLSConfig(opts clientTLSOptions) (*tls.Config, error) {
@@ -22,7 +25,9 @@ func buildClientTLSConfig(opts clientTLSOptions) (*tls.Config, error) {
 		ServerName:         opts.ServerName,
 		InsecureSkipVerify: opts.InsecureSkipVerify,
 	}
-	if opts.PQC {
+	if opts.RequirePQC {
+		tlspolicy.RequirePQC(cfg)
+	} else if opts.PQC {
 		cfg.CurvePreferences = hybridPQCPreferredCurves()
 	} else {
 		cfg.CurvePreferences = classicalCurves()

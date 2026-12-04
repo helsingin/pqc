@@ -252,3 +252,17 @@ not an OpenSSL trust store and does not make OpenSSL validate MTCs by itself.
 
 For artifact profile discovery, issue, verify, and smoke-test flows, see
 [Artifact Profiles](artifact-profiles.md).
+
+## Versioned cryptographic policies and required PQ transport
+
+`tls inspect`, `tls readiness`, `inventory scan`, and `readiness scan` accept
+`--crypto-policy pqc-v1` (default), `cnsa2-2026-v1`, or
+`cnsa1-transition-2026-v1`. Assessment is separate from the existing certificate
+lifecycle `--policy` flag. Reports explicitly distinguish PQ key establishment
+from authentication and incomplete evidence.
+
+Use `--tls-require-pqc` with an HTTPS `--remote` to reject classical-only key
+exchange; `PQC_TLS_REQUIRE_PQC=true` is equivalent. Keys created with
+`--type ml-kem-1024` use HKDF-SHA384 envelopes, while ML-KEM-768 compatibility is
+preserved. See [cryptographic policies](cryptographic-policies.md) for examples,
+exact rules and limitations.

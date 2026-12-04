@@ -6,6 +6,7 @@ const (
 	EnvelopeSchema  = "pqc.envelope.v1"
 	SignatureSchema = "pqc.signature.v1"
 
+	KDFHKDFSHA384 = "HKDF-SHA384"
 	KDFHKDFSHA256 = "HKDF-SHA256"
 	AEADAES256GCM = "AES-256-GCM"
 )

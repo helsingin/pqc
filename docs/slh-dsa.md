@@ -63,7 +63,8 @@ entropy. A failed entropy read fails key generation or randomized signing.
   separately before making an end-to-end strength claim.
 - MBGW's Category 3 profile remains ML-KEM-768 / ML-DSA-65; Category 5 remains
   ML-KEM-1024 / ML-DSA-87. This work changes neither those profiles nor deployed
-  gateways. `pqc` itself still implements only ML-KEM-768 envelope encryption.
+  gateways. `pqc` supports ML-KEM-768 / HKDF-SHA256 and ML-KEM-1024 / HKDF-SHA384
+  envelope encryption; both use AES-256-GCM.
 
 ## Validation
 

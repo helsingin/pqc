@@ -84,6 +84,10 @@ func BuildReadinessScan(report InventoryReport, now time.Time) ReadinessScan {
 		privatePKIPQX509CandidateCategory(local, targets),
 		automationRiskCategory(targets),
 		chainSizeRiskCategory(targets),
+		authenticationCategory(report.Targets),
+	}
+	if report.CryptoPolicy != "" {
+		scan.Categories = append(scan.Categories, cryptoPolicyCategory(report))
 	}
 	for _, category := range scan.Categories {
 		scan.Score += category.ScoreImpact
@@ -153,7 +157,7 @@ func summarizeLocalKeys(keys []InventoryEntry) localKeySummary {
 	for _, key := range keys {
 		algorithms[string(key.Algorithm)] = true
 		switch key.Algorithm {
-		case AlgorithmMLKEM768:
+		case AlgorithmMLKEM768, AlgorithmMLKEM1024:
 			summary.PQKEM++
 		case AlgorithmMLDSA65, AlgorithmMLDSA87, AlgorithmSLHDSASHA2192s, AlgorithmSLHDSASHA2256s:
 			summary.PQSignatures++
@@ -480,6 +484,7 @@ func defaultUnknownReadinessCategories() []ReadinessCategory {
 		"private-pki-pq-x509-candidate",
 		"automation-risk",
 		"chain-size-risk",
+		"pq-authentication",
 	}
 	categories := make([]ReadinessCategory, 0, len(ids))
 	for _, id := range ids {
@@ -587,4 +592,55 @@ func readinessSummary(scan ReadinessScan) string {
 		return fmt.Sprintf("%s readiness with signals: %s", scan.Level, strings.Join(active, ", "))
 	}
 	return scan.Level + " readiness"
+}
+
+func authenticationCategory(targets []TLSReport) ReadinessCategory {
+	c := ReadinessCategory{ID: "pq-authentication", Applies: len(targets) > 0, Status: "unknown", Summary: "No TLS targets were scanned"}
+	if len(targets) == 0 {
+		return c
+	}
+	c.ScoreImpact = -5
+	c.Summary = "PQ authentication is not established: negotiated handshake signatures and complete trust paths are not observed"
+	for _, target := range targets {
+		assessment, _ := EvaluateTLSCryptoPolicy(target, CryptoPolicyPQC)
+		for _, f := range assessment.Findings {
+			if strings.HasPrefix(f.Subject, "certificate[") && f.Status == "fail" {
+				c.Status = "warn"
+				c.ScoreImpact = -15
+				c.Summary = "Classical certificate keys or signatures remain; hybrid key exchange does not provide PQ authentication"
+				return c
+			}
+		}
+	}
+	return c
+}
+
+func cryptoPolicyCategory(report InventoryReport) ReadinessCategory {
+	c := ReadinessCategory{ID: "cryptographic-policy", Applies: true, Status: "pass", Summary: "Observed key algorithms satisfy the selected policy; this is not deployment certification", Evidence: map[string]any{"policy": report.CryptoPolicy}}
+	failed, unknown := 0, 0
+	add := func(a CryptoAssessment, err error) {
+		if err != nil || a.Status == "unknown" {
+			unknown++
+		} else if a.Status == "fail" {
+			failed++
+		}
+	}
+	for _, key := range report.Keys {
+		add(EvaluateKeyCryptoPolicy(key, report.CryptoPolicy))
+	}
+	for _, target := range report.Targets {
+		add(EvaluateTLSCryptoPolicy(target, report.CryptoPolicy))
+	}
+	c.Evidence["failed_assessments"] = failed
+	c.Evidence["unknown_assessments"] = unknown
+	if failed > 0 {
+		c.Status = "fail"
+		c.ScoreImpact = -20
+		c.Summary = "Observed algorithms do not satisfy the selected cryptographic policy"
+	} else if unknown > 0 {
+		c.Status = "unknown"
+		c.ScoreImpact = -5
+		c.Summary = "Evidence is insufficient to establish the selected cryptographic policy"
+	}
+	return c
 }

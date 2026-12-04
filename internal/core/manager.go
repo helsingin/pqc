@@ -7,12 +7,15 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"time"
 
+	"github.com/cloudflare/circl/kem"
+	"github.com/cloudflare/circl/kem/mlkem/mlkem1024"
 	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
@@ -207,23 +210,24 @@ func (m *Manager) Encrypt(ctx context.Context, keyID string, plaintext []byte, o
 	}
 	event.Algorithm = record.Algorithm
 	event.KeyVersion = record.Version
-	if record.Algorithm != AlgorithmMLKEM768 {
-		return nil, fmt.Errorf("encryption requires %s key, got %s", AlgorithmMLKEM768, record.Algorithm)
+	scheme, err := kemScheme(record.Algorithm)
+	if err != nil {
+		return nil, err
 	}
-	pub := new(mlkem768.PublicKey)
-	if err := pub.Unpack(record.PublicKey); err != nil {
+	pub, err := scheme.UnmarshalBinaryPublicKey(record.PublicKey)
+	if err != nil {
 		return nil, fmt.Errorf("invalid %s public key: %w", record.Algorithm, err)
 	}
-
-	kemCiphertext := make([]byte, mlkem768.CiphertextSize)
-	sharedSecret := make([]byte, mlkem768.SharedKeySize)
-	seed := make([]byte, mlkem768.EncapsulationSeedSize)
+	seed := make([]byte, scheme.EncapsulationSeedSize())
+	defer zero(seed)
 	if _, err := io.ReadFull(m.rand, seed); err != nil {
 		return nil, fmt.Errorf("read encapsulation seed: %w", err)
 	}
-	pub.EncapsulateTo(kemCiphertext, sharedSecret, seed)
+	kemCiphertext, sharedSecret, err := scheme.EncapsulateDeterministically(pub, seed)
+	if err != nil {
+		return nil, err
+	}
 	defer zero(sharedSecret)
-	defer zero(seed)
 
 	salt := make([]byte, 32)
 	if _, err := io.ReadFull(m.rand, salt); err != nil {
@@ -253,7 +257,7 @@ func (m *Manager) Encrypt(ctx context.Context, keyID string, plaintext []byte, o
 		KeyID:           record.ID,
 		KeyVersion:      record.Version,
 		KEM:             record.Algorithm,
-		KDF:             KDFHKDFSHA256,
+		KDF:             envelopeKDF(record.Algorithm),
 		AEAD:            AEADAES256GCM,
 		Salt:            salt,
 		EncapsulatedKey: kemCiphertext,
@@ -281,16 +285,21 @@ func (m *Manager) Decrypt(ctx context.Context, envelope *Envelope, opts EncryptO
 	if err != nil {
 		return nil, err
 	}
-	if record.Algorithm != AlgorithmMLKEM768 || envelope.KEM != AlgorithmMLKEM768 {
-		return nil, fmt.Errorf("%w: expected %s", ErrInvalidEnvelope, AlgorithmMLKEM768)
+	if record.Algorithm != envelope.KEM {
+		return nil, fmt.Errorf("%w: key and envelope algorithms differ", ErrInvalidEnvelope)
 	}
-	priv := new(mlkem768.PrivateKey)
-	if err := priv.Unpack(record.PrivateKey); err != nil {
+	scheme, err := kemScheme(record.Algorithm)
+	if err != nil {
+		return nil, err
+	}
+	priv, err := scheme.UnmarshalBinaryPrivateKey(record.PrivateKey)
+	if err != nil {
 		return nil, fmt.Errorf("invalid %s private key: %w", record.Algorithm, err)
 	}
-
-	sharedSecret := make([]byte, mlkem768.SharedKeySize)
-	priv.DecapsulateTo(sharedSecret, envelope.EncapsulatedKey)
+	sharedSecret, err := scheme.Decapsulate(priv, envelope.EncapsulatedKey)
+	if err != nil {
+		return nil, err
+	}
 	defer zero(sharedSecret)
 
 	aeadKey, err := deriveAEADKey(sharedSecret, envelope.Salt, record)
@@ -454,7 +463,11 @@ func (m *Manager) generateRecord(id string, algorithm Algorithm, version int) (K
 
 func deriveAEADKey(sharedSecret, salt []byte, record KeyRecord) ([]byte, error) {
 	info := fmt.Sprintf("pqc:%s:%s:%s:%d:%s", EnvelopeSchema, record.Algorithm, record.ID, record.Version, AEADAES256GCM)
-	key, err := hkdf.Key(sha256.New, sharedSecret, salt, info, 32)
+	hash := sha256.New
+	if record.Algorithm == AlgorithmMLKEM1024 {
+		hash = sha512.New384
+	}
+	key, err := hkdf.Key(hash, sharedSecret, salt, info, 32)
 	if err != nil {
 		return nil, fmt.Errorf("derive aead key: %w", err)
 	}
@@ -466,11 +479,17 @@ func generateKeyPair(algorithm Algorithm, randReader io.Reader) ([]byte, []byte,
 		return generateSLHDSAKeyPair(id, randReader)
 	}
 	switch algorithm {
-	case AlgorithmMLKEM768:
-		pub, priv, err := mlkem768.GenerateKeyPair(randReader)
+	case AlgorithmMLKEM768, AlgorithmMLKEM1024:
+		scheme, err := kemScheme(algorithm)
 		if err != nil {
 			return nil, nil, err
 		}
+		seed := make([]byte, scheme.SeedSize())
+		defer zero(seed)
+		if _, err := io.ReadFull(randReader, seed); err != nil {
+			return nil, nil, err
+		}
+		pub, priv := scheme.DeriveKeyPair(seed)
 		publicKey, err := pub.MarshalBinary()
 		if err != nil {
 			return nil, nil, err
@@ -599,10 +618,11 @@ func validateEnvelope(envelope *Envelope) error {
 	if envelope.KeyVersion < 1 {
 		return fmt.Errorf("%w: invalid key_version", ErrInvalidEnvelope)
 	}
-	if envelope.KEM != AlgorithmMLKEM768 {
+	scheme, err := kemScheme(envelope.KEM)
+	if err != nil {
 		return fmt.Errorf("%w: unsupported kem %q", ErrInvalidEnvelope, envelope.KEM)
 	}
-	if envelope.KDF != KDFHKDFSHA256 {
+	if envelope.KDF != envelopeKDF(envelope.KEM) {
 		return fmt.Errorf("%w: unsupported kdf %q", ErrInvalidEnvelope, envelope.KDF)
 	}
 	if envelope.AEAD != AEADAES256GCM {
@@ -611,7 +631,7 @@ func validateEnvelope(envelope *Envelope) error {
 	if len(envelope.Salt) != 32 {
 		return fmt.Errorf("%w: salt length %d", ErrInvalidEnvelope, len(envelope.Salt))
 	}
-	if len(envelope.EncapsulatedKey) != mlkem768.CiphertextSize {
+	if len(envelope.EncapsulatedKey) != scheme.CiphertextSize() {
 		return fmt.Errorf("%w: encapsulated key length %d", ErrInvalidEnvelope, len(envelope.EncapsulatedKey))
 	}
 	if len(envelope.Ciphertext) == 0 {
@@ -652,5 +672,25 @@ func validateKeyID(id string) error {
 func zero(buf []byte) {
 	for i := range buf {
 		buf[i] = 0
+	}
+}
+
+// Each envelope KEM has one fixed KDF; never accept an attacker-selected downgrade.
+// The ML-KEM-768 mapping and derivation bytes preserve the existing v1 format.
+func envelopeKDF(algorithm Algorithm) string {
+	if algorithm == AlgorithmMLKEM1024 {
+		return KDFHKDFSHA384
+	}
+	return KDFHKDFSHA256
+}
+
+func kemScheme(algorithm Algorithm) (kem.Scheme, error) {
+	switch algorithm {
+	case AlgorithmMLKEM768:
+		return mlkem768.Scheme(), nil
+	case AlgorithmMLKEM1024:
+		return mlkem1024.Scheme(), nil
+	default:
+		return nil, fmt.Errorf("encryption requires an ML-KEM key, got %s", algorithm)
 	}
 }

@@ -263,3 +263,14 @@ per-request ML-DSA authentication layer.
 
 Remote `decrypt` and `sign` still send operation inputs to the daemon over TLS
 because the daemon owns the private keys by design.
+
+### Required PQ key establishment
+
+`--tls-require-pqc` (`PQC_TLS_REQUIRE_PQC=true`) requires TLS configuration and
+rejects classical-only key exchange. The CLI has the same flag for HTTPS remote
+operations, including rejection of HTTP redirects. Hybrid preferences remain the
+default when this option is absent. This option does not require PQ certificate
+authentication or claim CNSA compliance. See [cryptographic policies](cryptographic-policies.md).
+
+The existing key and encryption endpoints also support `ML-KEM-1024`, using
+HKDF-SHA384 and AES-256-GCM. ML-KEM-768 retains its existing HKDF-SHA256 format.

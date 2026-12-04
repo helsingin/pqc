@@ -9,6 +9,11 @@ import (
 )
 
 const (
+	CryptoPolicyPQC   = core.CryptoPolicyPQC
+	CryptoPolicyCNSA2 = core.CryptoPolicyCNSA2
+	CryptoPolicyCNSA1 = core.CryptoPolicyCNSA1
+
+	AlgorithmMLKEM1024      = core.AlgorithmMLKEM1024
 	AlgorithmMLKEM768       = core.AlgorithmMLKEM768
 	AlgorithmMLDSA65        = core.AlgorithmMLDSA65
 	AlgorithmMLDSA87        = core.AlgorithmMLDSA87
@@ -24,6 +29,7 @@ const (
 
 	EnvelopeSchema  = core.EnvelopeSchema
 	SignatureSchema = core.SignatureSchema
+	KDFHKDFSHA384   = core.KDFHKDFSHA384
 	KDFHKDFSHA256   = core.KDFHKDFSHA256
 	AEADAES256GCM   = core.AEADAES256GCM
 
@@ -57,8 +63,11 @@ var (
 )
 
 type (
-	Algorithm = core.Algorithm
-	KeyUse    = core.KeyUse
+	CryptoPolicy     = core.CryptoPolicy
+	CryptoFinding    = core.CryptoFinding
+	CryptoAssessment = core.CryptoAssessment
+	Algorithm        = core.Algorithm
+	KeyUse           = core.KeyUse
 
 	Envelope          = core.Envelope
 	SignatureEnvelope = core.SignatureEnvelope
@@ -308,4 +317,15 @@ func ParseMTCTreeheadSource(data []byte, source string, publicKey *PublicKey, lo
 
 func DefaultMTCTreeheadLogID(source string) string {
 	return core.DefaultMTCTreeheadLogID(source)
+}
+
+func ResolveCryptoPolicy(id string) (CryptoPolicy, error) { return core.ResolveCryptoPolicy(id) }
+func EvaluateTLSCryptoPolicy(report TLSReport, id string) (CryptoAssessment, error) {
+	return core.EvaluateTLSCryptoPolicy(report, id)
+}
+func EvaluateKeyCryptoPolicy(key InventoryEntry, id string) (CryptoAssessment, error) {
+	return core.EvaluateKeyCryptoPolicy(key, id)
+}
+func ApplyCryptoPolicy(report *InventoryReport, id string) error {
+	return core.ApplyCryptoPolicy(report, id)
 }

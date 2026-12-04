@@ -26,6 +26,8 @@ const (
 )
 
 type TLSInspectOptions struct {
+	// Empty selects the versioned general PQC policy. This assesses, not enforces.
+	CryptoPolicy       string
 	ServerName         string
 	Timeout            time.Duration
 	InsecureSkipVerify bool
@@ -41,30 +43,31 @@ type TLSInspectOptions struct {
 }
 
 type TLSReport struct {
-	RemoteAddress           string           `json:"remote_address,omitempty"`
-	OfferedKeyExchanges     []string         `json:"offered_key_exchanges,omitempty"`
-	MinTLSVersion           string           `json:"min_tls_version,omitempty"`
-	MaxTLSVersion           string           `json:"max_tls_version,omitempty"`
-	NegotiatedProtocol      string           `json:"negotiated_protocol,omitempty"`
-	Target                  string           `json:"target"`
-	ServerName              string           `json:"server_name,omitempty"`
-	TLSVersion              string           `json:"tls_version,omitempty"`
-	CipherSuite             string           `json:"cipher_suite,omitempty"`
-	KeyExchange             string           `json:"key_exchange,omitempty"`
-	HybridPQCKeyExchange    bool             `json:"hybrid_pqc_key_exchange"`
-	CertificateChainBytes   int              `json:"certificate_chain_bytes"`
-	CertificateCount        int              `json:"certificate_count"`
-	Verified                bool             `json:"verified"`
-	VerificationMode        string           `json:"verification_mode,omitempty"`
-	VerificationError       string           `json:"verification_error,omitempty"`
-	Leaf                    *TLSCertificate  `json:"leaf,omitempty"`
-	Certificates            []TLSCertificate `json:"certificates,omitempty"`
-	SignedCertificateStamps int              `json:"signed_certificate_timestamps"`
-	OCSPStapled             bool             `json:"ocsp_stapled"`
-	ECHAccepted             bool             `json:"ech_accepted"`
-	InspectedAt             time.Time        `json:"inspected_at"`
-	Readiness               *TLSReadiness    `json:"readiness,omitempty"`
-	Warnings                []string         `json:"warnings,omitempty"`
+	CryptoAssessment        *CryptoAssessment `json:"crypto_assessment,omitempty"`
+	RemoteAddress           string            `json:"remote_address,omitempty"`
+	OfferedKeyExchanges     []string          `json:"offered_key_exchanges,omitempty"`
+	MinTLSVersion           string            `json:"min_tls_version,omitempty"`
+	MaxTLSVersion           string            `json:"max_tls_version,omitempty"`
+	NegotiatedProtocol      string            `json:"negotiated_protocol,omitempty"`
+	Target                  string            `json:"target"`
+	ServerName              string            `json:"server_name,omitempty"`
+	TLSVersion              string            `json:"tls_version,omitempty"`
+	CipherSuite             string            `json:"cipher_suite,omitempty"`
+	KeyExchange             string            `json:"key_exchange,omitempty"`
+	HybridPQCKeyExchange    bool              `json:"hybrid_pqc_key_exchange"`
+	CertificateChainBytes   int               `json:"certificate_chain_bytes"`
+	CertificateCount        int               `json:"certificate_count"`
+	Verified                bool              `json:"verified"`
+	VerificationMode        string            `json:"verification_mode,omitempty"`
+	VerificationError       string            `json:"verification_error,omitempty"`
+	Leaf                    *TLSCertificate   `json:"leaf,omitempty"`
+	Certificates            []TLSCertificate  `json:"certificates,omitempty"`
+	SignedCertificateStamps int               `json:"signed_certificate_timestamps"`
+	OCSPStapled             bool              `json:"ocsp_stapled"`
+	ECHAccepted             bool              `json:"ech_accepted"`
+	InspectedAt             time.Time         `json:"inspected_at"`
+	Readiness               *TLSReadiness     `json:"readiness,omitempty"`
+	Warnings                []string          `json:"warnings,omitempty"`
 }
 
 type TLSCertificate struct {
@@ -86,6 +89,13 @@ type TLSCertificate struct {
 }
 
 func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLSReport, error) {
+	policyID := opts.CryptoPolicy
+	if policyID == "" {
+		policyID = CryptoPolicyPQC
+	}
+	if _, err := ResolveCryptoPolicy(policyID); err != nil {
+		return TLSReport{}, err
+	}
 	networkTarget, host, err := normalizeTLSTarget(target)
 	if err != nil {
 		return TLSReport{}, err
@@ -172,6 +182,12 @@ func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLS
 		report.Warnings = append(report.Warnings, "certificate verification skipped")
 	}
 
+	assessment, err := EvaluateTLSCryptoPolicy(report, policyID)
+	if err != nil {
+		return TLSReport{}, err
+	}
+	report.CryptoAssessment = &assessment
+	report.Warnings = append(report.Warnings, "PQ key exchange does not establish PQ authentication; the negotiated handshake signature and complete trust-path algorithms are not observed")
 	return report, nil
 }
 

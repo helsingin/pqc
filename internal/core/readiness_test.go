@@ -89,7 +89,7 @@ func TestBuildReadinessScanRecognizesLocalPQKeyMaterial(t *testing.T) {
 	report.Policy = TLSReadinessPolicyPublicWeb2029
 
 	scan := BuildReadinessScan(report, now)
-	if scan.Score != 100 {
+	if scan.Score != 85 { // Hybrid KEX and local PQ keys do not fix classical TLS authentication.
 		t.Fatalf("score = %d, findings = %+v", scan.Score, scan.Findings)
 	}
 	if !readinessCategoryByID(scan, "hybrid-kex-ready").Applies {

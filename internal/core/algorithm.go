@@ -9,9 +9,10 @@ import (
 type Algorithm string
 
 const (
-	AlgorithmMLKEM768 Algorithm = "ML-KEM-768"
-	AlgorithmMLDSA65  Algorithm = "ML-DSA-65"
-	AlgorithmMLDSA87  Algorithm = "ML-DSA-87"
+	AlgorithmMLKEM1024 Algorithm = "ML-KEM-1024"
+	AlgorithmMLKEM768  Algorithm = "ML-KEM-768"
+	AlgorithmMLDSA65   Algorithm = "ML-DSA-65"
+	AlgorithmMLDSA87   Algorithm = "ML-DSA-87"
 	// Small-signature SHA-2 profiles for artifact and checkpoint signing.
 	AlgorithmSLHDSASHA2192s Algorithm = "SLH-DSA-SHA2-192s"
 	AlgorithmSLHDSASHA2256s Algorithm = "SLH-DSA-SHA2-256s"
@@ -34,6 +35,8 @@ func ParseAlgorithm(value string) (Algorithm, error) {
 	switch normalized {
 	case "ml-kem-768", "mlkem768", "kyber768", "kyber-768":
 		return AlgorithmMLKEM768, nil
+	case "ml-kem-1024", "mlkem1024":
+		return AlgorithmMLKEM1024, nil
 	case "ml-dsa-65", "mldsa65", "dilithium3", "dilithium-3":
 		return AlgorithmMLDSA65, nil
 	case "ml-dsa-87", "mldsa87", "dilithium5", "dilithium-5":
@@ -49,7 +52,7 @@ func ParseAlgorithm(value string) (Algorithm, error) {
 
 func (a Algorithm) Use() (KeyUse, error) {
 	switch a {
-	case AlgorithmMLKEM768:
+	case AlgorithmMLKEM768, AlgorithmMLKEM1024:
 		return KeyUseKEM, nil
 	case AlgorithmMLDSA65, AlgorithmMLDSA87, AlgorithmSLHDSASHA2192s, AlgorithmSLHDSASHA2256s:
 		return KeyUseSignature, nil
