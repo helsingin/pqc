@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/helsingin/pqc/internal/tlspolicy"
 )
 
 const (
@@ -68,9 +70,15 @@ type TLSReport struct {
 	InspectedAt             time.Time         `json:"inspected_at"`
 	Readiness               *TLSReadiness     `json:"readiness,omitempty"`
 	Warnings                []string          `json:"warnings,omitempty"`
+
+	BrowserAssessment *TLSBrowserAssessment `json:"browser_assessment,omitempty"`
+	// VerifiedChains are local verifier paths, leaf first and trust anchor last.
+	// They are distinct from the certificates presented by the server.
+	VerifiedChains [][]TLSCertificate `json:"verified_chains,omitempty"`
 }
 
 type TLSCertificate struct {
+	IsCA                bool              `json:"is_ca,omitempty"`
 	SerialNumberHex     string            `json:"serial_number_hex"`
 	PublicKeySHA256     string            `json:"public_key_sha256"`
 	Subject             string            `json:"subject"`
@@ -123,7 +131,7 @@ func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLS
 	}
 	cfg := &tls.Config{MinVersion: minVersion, MaxVersion: maxVersion, ServerName: serverName, RootCAs: opts.RootCAs, NextProtos: append([]string(nil), opts.NextProtos...), CurvePreferences: append([]tls.CurveID(nil), opts.CurvePreferences...)}
 	if opts.PQC {
-		cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519, tls.CurveP256, tls.CurveP384}
+		cfg.CurvePreferences = tlspolicy.HybridWithClassicalFallback()
 	}
 	destination := networkTarget
 	if opts.DialAddress != "" {
@@ -138,6 +146,7 @@ func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLS
 	// a potentially different frontend. TLS handshake signature checks still run.
 	// Inspection sends no application data. This is not a general-purpose TLS dialer.
 	var verificationErr error
+	var verifiedChains [][]*x509.Certificate
 	cfg.InsecureSkipVerify = true
 	cfg.VerifyConnection = func(state tls.ConnectionState) error {
 		if opts.InsecureSkipVerify {
@@ -147,7 +156,7 @@ func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLS
 		for _, cert := range state.PeerCertificates[1:] {
 			intermediates.AddCert(cert)
 		}
-		_, verificationErr = state.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: serverName, Roots: opts.RootCAs, Intermediates: intermediates})
+		verifiedChains, verificationErr = state.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: serverName, Roots: opts.RootCAs, Intermediates: intermediates})
 		return nil
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -174,6 +183,15 @@ func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLS
 	}
 	report.VerificationMode = tlsVerificationMode(opts)
 	report.Verified = !opts.InsecureSkipVerify && verificationErr == nil
+	if report.Verified {
+		for _, chain := range verifiedChains {
+			path := make([]TLSCertificate, 0, len(chain))
+			for _, cert := range chain {
+				path = append(path, tlsCertificate(cert))
+			}
+			report.VerifiedChains = append(report.VerifiedChains, path)
+		}
+	}
 	if verificationErr != nil {
 		report.VerificationError = verificationErr.Error()
 		report.Warnings = append(report.Warnings, "certificate verification failed")
@@ -187,7 +205,9 @@ func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLS
 		return TLSReport{}, err
 	}
 	report.CryptoAssessment = &assessment
-	report.Warnings = append(report.Warnings, "PQ key exchange does not establish PQ authentication; the negotiated handshake signature and complete trust-path algorithms are not observed")
+	browser := EvaluateTLSBrowserPolicy(report, report.InspectedAt)
+	report.BrowserAssessment = &browser
+	report.Warnings = append(report.Warnings, "PQ key exchange does not establish PQ authentication; the negotiated handshake signature is not observed")
 	return report, nil
 }
 
@@ -279,7 +299,7 @@ func normalizeTLSTarget(target string) (networkTarget, host string, err error) {
 func tlsCertificate(cert *x509.Certificate) TLSCertificate {
 	sum := sha256.Sum256(cert.Raw)
 	spkiSum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
-	out := TLSCertificate{SerialNumberHex: cert.SerialNumber.Text(16), PublicKeySHA256: hex.EncodeToString(spkiSum[:]), Subject: cert.Subject.String(), Issuer: cert.Issuer.String(), DNSNames: append([]string(nil), cert.DNSNames...), NotBefore: cert.NotBefore.UTC(), NotAfter: cert.NotAfter.UTC(), SignatureAlgorithm: cert.SignatureAlgorithm.String(), PublicKeyAlgorithm: cert.PublicKeyAlgorithm.String(), FingerprintSHA256: hex.EncodeToString(sum[:]), RawBytes: len(cert.Raw), RawDER: append([]byte(nil), cert.Raw...), PublicKeyParameters: map[string]string{}}
+	out := TLSCertificate{IsCA: cert.IsCA, SerialNumberHex: cert.SerialNumber.Text(16), PublicKeySHA256: hex.EncodeToString(spkiSum[:]), Subject: cert.Subject.String(), Issuer: cert.Issuer.String(), DNSNames: append([]string(nil), cert.DNSNames...), NotBefore: cert.NotBefore.UTC(), NotAfter: cert.NotAfter.UTC(), SignatureAlgorithm: cert.SignatureAlgorithm.String(), PublicKeyAlgorithm: cert.PublicKeyAlgorithm.String(), FingerprintSHA256: hex.EncodeToString(sum[:]), RawBytes: len(cert.Raw), RawDER: append([]byte(nil), cert.Raw...), PublicKeyParameters: map[string]string{}}
 	var outer struct {
 		TBS       asn1.RawValue
 		Algorithm pkix.AlgorithmIdentifier

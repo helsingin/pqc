@@ -600,11 +600,11 @@ func authenticationCategory(targets []TLSReport) ReadinessCategory {
 		return c
 	}
 	c.ScoreImpact = -5
-	c.Summary = "PQ authentication is not established: negotiated handshake signatures and complete trust paths are not observed"
+	c.Summary = "PQ authentication is not established: negotiated handshake signatures are not observed; trust-path coverage is assessed separately"
 	for _, target := range targets {
 		assessment, _ := EvaluateTLSCryptoPolicy(target, CryptoPolicyPQC)
 		for _, f := range assessment.Findings {
-			if strings.HasPrefix(f.Subject, "certificate[") && f.Status == "fail" {
+			if (strings.HasPrefix(f.Subject, "certificate[") || strings.HasPrefix(f.Subject, "verified_chain[")) && f.Status == "fail" {
 				c.Status = "warn"
 				c.ScoreImpact = -15
 				c.Summary = "Classical certificate keys or signatures remain; hybrid key exchange does not provide PQ authentication"

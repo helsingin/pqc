@@ -121,15 +121,21 @@ func EvaluateTLSCryptoPolicy(report TLSReport, id string) (CryptoAssessment, err
 	if len(certs) == 0 {
 		a.add("certificates", "", "unknown", "No certificates were observed")
 	}
+	issuers := append([]TLSCertificate(nil), certs...)
+	if report.Verified {
+		for _, path := range report.VerifiedChains {
+			issuers = append(issuers, path...)
+		}
+	}
 	for i, c := range certs {
 		prefix := fmt.Sprintf("certificate[%d]", i)
 		status, reason := assessCertificateKey(c, id)
 		a.add(prefix+".public_key", c.PublicKeyAlgorithm, status, reason)
-		status, reason = assessCertificateSignature(c, certs, id)
+		status, reason = assessCertificateSignature(c, issuers, id)
 		a.add(prefix+".issuer_signature", c.SignatureAlgorithm, status, reason)
 	}
 	a.add("handshake_signature", "", "unknown", "The selected TLS handshake signature scheme is not exposed by the inspector; certificate signatures do not establish it")
-	a.add("trust_anchor_algorithms", "", "unknown", "Presented certificates do not establish the algorithms of the complete verified trust path")
+	assessVerifiedPaths(&a, report, id)
 	if report.Verified {
 		a.add("certificate_verification", report.VerificationMode, "pass", "Certificate verification succeeded; this does not establish post-quantum authentication")
 	} else {
@@ -139,6 +145,35 @@ func EvaluateTLSCryptoPolicy(report TLSReport, id string) (CryptoAssessment, err
 		}
 	}
 	return a, nil
+}
+
+// Inspect every returned local verification path, including roots omitted by the
+// peer. Root self-signatures are not used to establish trust; assess root keys.
+func assessVerifiedPaths(a *CryptoAssessment, report TLSReport, id string) {
+	if !report.Verified || len(report.VerifiedChains) == 0 {
+		a.add("trust_anchor_algorithms", "", "unknown", "No verified trust paths were captured")
+		return
+	}
+	anchors := CryptoAssessment{Status: "pass"}
+	for i, path := range report.VerifiedChains {
+		if len(path) == 0 {
+			a.add(fmt.Sprintf("verified_chain[%d]", i), "", "unknown", "Empty verified path")
+			anchors.add("anchor", "", "unknown", "Missing trust anchor")
+			continue
+		}
+		for j, cert := range path {
+			prefix := fmt.Sprintf("verified_chain[%d].certificate[%d]", i, j)
+			status, reason := assessCertificateKey(cert, id)
+			a.add(prefix+".public_key", cert.PublicKeyAlgorithm, status, reason)
+			if j == len(path)-1 {
+				anchors.add("anchor", cert.PublicKeyAlgorithm, status, reason)
+			} else {
+				status, reason = assessCertificateSignature(cert, path[j+1:j+2], id)
+				a.add(prefix+".issuer_signature", cert.SignatureAlgorithm, status, reason)
+			}
+		}
+	}
+	a.add("trust_anchor_algorithms", "", anchors.Status, "Assessed keys of all captured local trust anchors; root self-signatures are not trust evidence")
 }
 
 func observedDecision(value string, ok bool) string {

@@ -146,7 +146,7 @@ Manager access flags are command-local:
   --tls-client-cert FILE      client certificate for remote mTLS
   --tls-client-key FILE       client private key for remote mTLS
   --tls-insecure-skip-verify  skip HTTPS cert verification for testing
-  --tls-pqc                   prefer hybrid PQC TLS key exchange
+  --tls-pqc                   allow hybrid PQC with P-384 fallback (false: P-384 only)
   --tls-require-pqc           require hybrid PQ key exchange; reject classical fallback
 
 Operational key/encrypt/decrypt/sign/verify commands also accept:

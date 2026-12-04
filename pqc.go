@@ -52,6 +52,7 @@ const (
 	TLSVerificationCustom           = core.TLSVerificationCustom
 	TLSVerificationSkipped          = core.TLSVerificationSkipped
 	TLSReadinessPolicyPublicWeb2029 = core.TLSReadinessPolicyPublicWeb2029
+	TLSBrowserPolicyChromeP2562027  = core.TLSBrowserPolicyChromeP2562027
 )
 
 var (
@@ -102,12 +103,15 @@ type (
 	RevocationManifest = core.RevocationManifest
 	RevocationEvent    = core.RevocationEvent
 
-	TLSInspectOptions  = core.TLSInspectOptions
-	TLSReport          = core.TLSReport
-	TLSCertificate     = core.TLSCertificate
-	TLSReadinessPolicy = core.TLSReadinessPolicy
-	TLSReadiness       = core.TLSReadiness
-	ReadinessFinding   = core.ReadinessFinding
+	TLSInspectOptions        = core.TLSInspectOptions
+	TLSReport                = core.TLSReport
+	TLSCertificate           = core.TLSCertificate
+	TLSBrowserPolicy         = core.TLSBrowserPolicy
+	TLSBrowserAssessment     = core.TLSBrowserAssessment
+	TLSBrowserPathAssessment = core.TLSBrowserPathAssessment
+	TLSReadinessPolicy       = core.TLSReadinessPolicy
+	TLSReadiness             = core.TLSReadiness
+	ReadinessFinding         = core.ReadinessFinding
 
 	ReadinessScan     = core.ReadinessScan
 	ReadinessCategory = core.ReadinessCategory
@@ -328,4 +332,8 @@ func EvaluateKeyCryptoPolicy(key InventoryEntry, id string) (CryptoAssessment, e
 }
 func ApplyCryptoPolicy(report *InventoryReport, id string) error {
 	return core.ApplyCryptoPolicy(report, id)
+}
+
+func EvaluateTLSBrowserPolicy(report TLSReport, now time.Time) TLSBrowserAssessment {
+	return core.EvaluateTLSBrowserPolicy(report, now)
 }

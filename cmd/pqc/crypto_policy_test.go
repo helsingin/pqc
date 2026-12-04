@@ -53,6 +53,14 @@ func TestCLIInspectionCryptoPolicy(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 			t.Fatal(err)
 		}
+		if report.BrowserAssessment == nil || report.BrowserAssessment.Policy.ID != pqc.TLSBrowserPolicyChromeP2562027 || len(report.VerifiedChains) == 0 {
+			t.Fatalf("missing browser/path evidence: %s", out.String())
+		}
+		var text bytes.Buffer
+		runOKWithOutput(t, nil, &text, "tls", command, "--ca", ca, u.Host)
+		if !strings.Contains(text.String(), "browser_policy: chrome-p256-ca-2027-v1") || !strings.Contains(text.String(), "browser_deadline: 2027-03-15") {
+			t.Fatalf("missing browser text output: %s", text.String())
+		}
 		if report.CryptoAssessment == nil || report.CryptoAssessment.Policy.ID != pqc.CryptoPolicyCNSA2 || report.CryptoAssessment.Status != "fail" {
 			t.Fatalf("policy not evaluated: %s", out.String())
 		}

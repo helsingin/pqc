@@ -68,20 +68,9 @@ func loadCertPool(path string) (*x509.CertPool, error) {
 }
 
 func hybridPQCPreferredCurves() []tls.CurveID {
-	return []tls.CurveID{
-		tls.X25519MLKEM768,
-		tls.SecP256r1MLKEM768,
-		tls.SecP384r1MLKEM1024,
-		tls.X25519,
-		tls.CurveP256,
-		tls.CurveP384,
-	}
+	return tlspolicy.HybridWithClassicalFallback()
 }
 
 func classicalCurves() []tls.CurveID {
-	return []tls.CurveID{
-		tls.X25519,
-		tls.CurveP256,
-		tls.CurveP384,
-	}
+	return tlspolicy.ClassicalFallback()
 }

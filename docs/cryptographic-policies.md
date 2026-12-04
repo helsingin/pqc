@@ -45,8 +45,14 @@ TLS findings keep the following distinct:
 - Each presented certificate's subject public key and issuer signature.
 - Certificate verification, selected handshake signature and trust-path coverage.
 
-The inspector cannot observe the negotiated handshake signature scheme or the
-complete verified trust-path algorithms. Those findings remain `unknown`, even
+The inspector captures every path returned by the local certificate verifier,
+including trust anchors omitted by the peer. It assesses each path's subject keys
+and issuer signatures; root keys are assessed without treating root self-signatures
+as trust evidence. Presented certificates remain a separate observation. Missing
+or unverified paths leave trust-anchor assessment `unknown`. All captured paths
+are checked conservatively by the cryptographic policy.
+
+The negotiated handshake signature scheme remains unobserved and `unknown`, even
 when all visible algorithms match. A single handshake does not enumerate every
 server configuration. Pure ML-KEM and PQ certificate authentication are not added
 to the underlying Go TLS stack by this assessment feature.
@@ -80,11 +86,26 @@ remain in force. The existing testing-only skip-verification option still means
 that server identity is not verified.
 
 Without this mode, the existing default still prefers hybrid PQC and permits
-classical fallback for interoperability. Required-PQ mode establishes a key
+P-384 as its only classical fallback. Go ignores group ordering, so standalone
+X25519 and P-256 are excluded from managed transport configurations. Peers that
+only support those groups must upgrade; no weaker retry is attempted.
+`--tls-pqc=false` uses only P-384. Required-PQ mode establishes a key
 exchange requirement, not PQ authentication or CNSA compliance. In particular,
 `SecP384r1MLKEM1024` is not the pure ML-KEM-1024 group in the CNSA TLS draft.
 Inspection continues to observe legacy endpoints rather than rejecting them just
 because they fail the selected assessment policy.
+
+## Dated browser assessment and migration guidance
+
+TLS inspection also attaches `browser_assessment` for the announced Chrome
+P-256 CA restriction effective March 15, 2027. This has its own pinned rule,
+`chrome-p256-ca-2027-v1`, and evaluates captured local paths, including roots.
+It is independent of cryptographic policy and certificate lifecycle scoring.
+A P-256 leaf is a recommendation, not a failure of the CA-specific rule.
+Missing paths and mixed alternate paths remain inconclusive about compatibility.
+
+See [December 2026 migration guidance](pqc-migration-2026.md) for CIRG's
+recommendations, source distinctions, status semantics and compatibility changes.
 
 ## ML-KEM-1024 envelopes
 

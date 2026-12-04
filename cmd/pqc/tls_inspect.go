@@ -32,7 +32,7 @@ func (a *app) runTLSInspect(args []string) int {
 	serverName := fs.String("server-name", "", "override TLS server name")
 	caFile := fs.String("ca", "", "CA PEM file for server verification")
 	insecure := fs.Bool("insecure-skip-verify", false, "skip certificate verification")
-	pqcPreferred := fs.Bool("pqc", true, "prefer hybrid PQC key exchange")
+	pqcPreferred := fs.Bool("pqc", true, "offer hybrids with P-384 fallback (false: Go defaults)")
 	timeout := fs.Duration("timeout", 10*time.Second, "inspection timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -73,7 +73,7 @@ func (a *app) runTLSReadiness(args []string) int {
 	serverName := fs.String("server-name", "", "override TLS server name")
 	caFile := fs.String("ca", "", "CA PEM file for server verification")
 	insecure := fs.Bool("insecure-skip-verify", false, "skip certificate verification")
-	pqcPreferred := fs.Bool("pqc", true, "prefer hybrid PQC key exchange")
+	pqcPreferred := fs.Bool("pqc", true, "offer hybrids with P-384 fallback (false: Go defaults)")
 	timeout := fs.Duration("timeout", 10*time.Second, "inspection timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -114,6 +114,7 @@ func (a *app) runTLSReadiness(args []string) int {
 
 func printTLSReport(a *app, report pqc.TLSReport) {
 	printCryptoAssessment(a, report.CryptoAssessment)
+	printBrowserAssessment(a, report.BrowserAssessment)
 	_, _ = fmt.Fprintf(a.stdout, "target: %s\n", report.Target)
 	_, _ = fmt.Fprintf(a.stdout, "tls: %s\n", report.TLSVersion)
 	_, _ = fmt.Fprintf(a.stdout, "cipher_suite: %s\n", report.CipherSuite)
@@ -140,6 +141,7 @@ func printTLSReport(a *app, report pqc.TLSReport) {
 
 func printTLSReadinessReport(a *app, report pqc.TLSReport, readiness pqc.TLSReadiness) {
 	printCryptoAssessment(a, report.CryptoAssessment)
+	printBrowserAssessment(a, report.BrowserAssessment)
 	_, _ = fmt.Fprintf(a.stdout, "target: %s\n", report.Target)
 	_, _ = fmt.Fprintf(a.stdout, "policy: %s\n", readiness.Policy.ID)
 	_, _ = fmt.Fprintf(a.stdout, "ready_for_47_day_certs: %t\n", readiness.ReadyFor47DayCerts)
@@ -181,5 +183,19 @@ func printCryptoAssessment(a *app, assessment *pqc.CryptoAssessment) {
 	fmt.Fprintf(a.stdout, "crypto_policy: %s\ncrypto_status: %s\n", assessment.Policy.ID, assessment.Status)
 	for _, f := range assessment.Findings {
 		fmt.Fprintf(a.stdout, "%s: %s: %s (%s)\n", f.Status, f.Subject, f.Reason, f.Observed)
+	}
+}
+
+func printBrowserAssessment(a *app, assessment *pqc.TLSBrowserAssessment) {
+	if assessment == nil {
+		return
+	}
+	fmt.Fprintf(a.stdout, "browser_policy: %s\nbrowser_rule_status: %s\nbrowser_deadline: %s\nbrowser_deadline_reached: %t\n", assessment.Policy.ID, assessment.Status, assessment.Policy.EffectiveDate.Format("2006-01-02"), assessment.DeadlineReached)
+	fmt.Fprintf(a.stdout, "browser_scope: %s\n", assessment.Policy.Scope)
+	for _, path := range assessment.Paths {
+		fmt.Fprintf(a.stdout, "browser_path[%d]: %s\n", path.PathIndex, path.Status)
+	}
+	for _, finding := range assessment.Findings {
+		fmt.Fprintf(a.stdout, "%s: %s: %s\n", finding.Severity, finding.Subject, finding.Message)
 	}
 }

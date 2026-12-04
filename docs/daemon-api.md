@@ -251,6 +251,10 @@ When `pqcd` is started with `--tls-cert` and `--tls-key`, it serves HTTPS with
 TLS 1.3. By default, both `pqcd` and remote CLI commands prefer Go's
 hybrid post-quantum TLS key exchange groups, including `X25519MLKEM768`,
 `SecP256r1MLKEM768`, and `SecP384r1MLKEM1024`.
+The only classical fallback is P-384. With `--tls-pqc=false`, only P-384 is
+allowed; peers limited to standalone X25519/P-256 key exchange cannot connect.
+Go ignores group ordering, so this is enforced through the allowed group set.
+See [migration guidance](pqc-migration-2026.md) for the compatibility change.
 
 That means the client and server can negotiate a hybrid classical/PQC key
 exchange for the transport channel. This protects the session key agreement

@@ -53,7 +53,7 @@ func registerClientAccessFlags(fs *flag.FlagSet, opts *clientOptions) {
 	fs.StringVar(&opts.TLS.ClientKeyFile, "tls-client-key", os.Getenv("PQC_TLS_CLIENT_KEY"), "client private key PEM file for remote mTLS")
 	fs.BoolVar(&opts.TLS.InsecureSkipVerify, "tls-insecure-skip-verify", getenvBool("PQC_TLS_INSECURE_SKIP_VERIFY", false), "skip HTTPS certificate verification for testing")
 	fs.BoolVar(&opts.TLS.RequirePQC, "tls-require-pqc", getenvBool("PQC_TLS_REQUIRE_PQC", false), "require hybrid PQ key exchange; reject classical fallback")
-	fs.BoolVar(&opts.TLS.PQC, "tls-pqc", getenvBool("PQC_TLS_PQC", true), "prefer TLS 1.3 hybrid post-quantum key exchange groups")
+	fs.BoolVar(&opts.TLS.PQC, "tls-pqc", getenvBool("PQC_TLS_PQC", true), "allow hybrid PQ key exchange with P-384 fallback (false: P-384 only)")
 }
 
 func openCommandClient(fs *flag.FlagSet, opts clientOptions) (commandClient, error) {

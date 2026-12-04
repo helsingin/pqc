@@ -41,6 +41,16 @@ See [architecture and scope](docs/architecture.md) for the integration boundary.
 Readiness scores now account for authentication gaps and selected cryptographic
 policies. See [policy rules and compatibility](docs/cryptographic-policies.md).
 
+## Migration updates (unreleased)
+
+TLS inspection now captures verified certificate paths, including unsent roots,
+and reports the announced March 15, 2027 Chrome P-256 CA restriction separately
+from PQ/CNSA assessments. Managed TLS permits P-384 as the only classical
+fallback; standalone X25519/P-256-only peers must upgrade.
+
+See [December 2026 migration guidance](docs/pqc-migration-2026.md) for CIRG's
+recommendations, browser-rule scope and transport compatibility details.
+
 ## Install
 
 Requires Go 1.26 or newer.
