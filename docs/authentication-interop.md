@@ -90,8 +90,8 @@ test; its mirror choice is not a Chrome test-store eligibility claim.
 The [IETF implementation](https://github.com/ietf-plants-wg/merkle-tree-certs)
 performs proof/cosigner checks, **not complete X.509 validation**, TLS negotiation
 or browser acceptance. Its auxiliary certificate-properties PEM block is removed
-when extracting the one DER certificate for this proof-only command. No MTC
-browser connection has been verified by this increment.
+when extracting the one DER certificate for this proof-only command. Browser
+verification is a separate harness with the scope below.
 
 As of December 4, 2026, Chrome's [testing instructions](https://googlechrome.github.io/chromerootprogram/cqrp/testing/)
 require -07 for new test-store CA requests, while the current
@@ -99,3 +99,41 @@ require -07 for new test-store CA requests, while the current
 The Chrome path also requires its recognized CA/mirror keys, test-store enablement
 and actual browser negotiation. The older `profiles/mtc` JSON model retains its
 -04 contract; these new wire checks do not upgrade or validate those JSON artifacts.
+
+## Experimental MTC browser verification
+
+```sh
+docker build -f scripts/interop/Containerfile.browser -t pqc-browser-interop:local .
+GOTOOLCHAIN=go1.27.4 python3 scripts/test-mtc-browser.py
+# Apple container runtime: add --runtime container
+```
+
+The harness builds the exact -09 source revision above, generates fresh ephemeral
+ML-DSA-44 CA/mirror and ML-DSA-65 endpoint keys, and uses its **plants-05** wire
+mode. Chromium 156.0.8078.129's BoringSSL revision
+`2ea3200c3a3ec176613ab7a0b9a4ffc6db846120` implements that experimental issuer/OID
+format; the -07/-09 proof tests above do not establish newer-format browser
+acceptance. Future incompatible browsers cause a test failure, not a skipped pass.
+
+A disposable profile loads a fresh test-only signer set through PKIMetadata,
+with `VerifyMTCs,TestRootStore` enabled. The ordinary compiled X.509 root store
+remains unchanged. CA and mirror use distinct test operator identities. Mirroring
+requirements stay enabled; acceptance requires the actual NetLog event reason
+`mirror policy satisfied`, not the stale-signer-set or kill-switch path. The
+harness checks that the exact fresh signer-set timestamp was loaded before
+accepting any trusted-case result.
+
+The endpoint uses a reserved example.com name mapped to loopback; other DNS is
+blocked by browser resolver rules. The TLS server permits only TLS 1.3,
+X25519MLKEM768 and mldsa65. A returned page marker proves application access after
+authentication. Wrong hostname, expiry, corrupt inclusion proof, missing mirror
+and untrusted issuer must fail with the expected certificate error. Missing
+mirror must also record an unsuccessful mirror-policy check. No certificate-error
+bypass is enabled. Keys, profiles and full NetLogs are temporary and removed;
+only public hashes, versions and relevant results are exported.
+
+This demonstrates **configured experimental trust**, not inclusion in Google's
+public/test root program, public-Web acceptance, a standard-final format,
+revocation freshness, hardware certification or an external security audit.
+The existing `pqc interop mtc-proof` command remains proof-only; this browser
+harness does not change its API or the older `profiles/mtc` JSON model.

@@ -28,6 +28,8 @@ const (
 )
 
 type TLSInspectOptions struct {
+	OpenSSL *OpenSSLInspectOptions
+
 	// Empty selects the versioned general PQC policy. This assesses, not enforces.
 	CryptoPolicy       string
 	ServerName         string
@@ -45,6 +47,11 @@ type TLSInspectOptions struct {
 }
 
 type TLSReport struct {
+	Observer           *TLSObserver       `json:"observer,omitempty"`
+	HandshakeSignature string             `json:"handshake_signature,omitempty"`
+	SessionResumed     bool               `json:"session_resumed,omitempty"`
+	Authentication     *TLSAuthentication `json:"authentication,omitempty"`
+
 	CryptoAssessment        *CryptoAssessment `json:"crypto_assessment,omitempty"`
 	RemoteAddress           string            `json:"remote_address,omitempty"`
 	OfferedKeyExchanges     []string          `json:"offered_key_exchanges,omitempty"`
@@ -97,6 +104,9 @@ type TLSCertificate struct {
 }
 
 func InspectTLS(ctx context.Context, target string, opts TLSInspectOptions) (TLSReport, error) {
+	if opts.OpenSSL != nil {
+		return inspectOpenSSL(ctx, target, opts)
+	}
 	policyID := opts.CryptoPolicy
 	if policyID == "" {
 		policyID = CryptoPolicyPQC

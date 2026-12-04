@@ -126,6 +126,12 @@ func ExportCBOM(m Matrix) (CBOM, error) {
 			if r.HybridPQCKeyExchange {
 				primitive = "combiner"
 			}
+			if r.Observer != nil {
+				service.Properties = append(service.Properties, Property{"pqc:observer", r.Observer.Backend + " " + r.Observer.Version}, Property{"pqc:observer-sha256", r.Observer.HelperSHA256}, Property{"pqc:authentication", pqc.EvaluateTLSAuthentication(*r).Status})
+				if r.HandshakeSignature != "" {
+					link(id, algorithm(r.HandshakeSignature, "signature"))
+				}
+			}
 			kex := algorithm(r.KeyExchange, primitive)
 			cipher := algorithm(r.CipherSuite, "unknown")
 			protocolID := ref("protocol", r.TLSVersion+":"+r.KeyExchange+":"+r.CipherSuite)

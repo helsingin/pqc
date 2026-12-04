@@ -37,11 +37,11 @@ func readMatrix(path string) (migration.Matrix, error) {
 func (a *app) runMigration(args []string) int {
 	if len(args) == 0 || args[0] == "help" {
 		fmt.Fprintln(a.stderr, `Usage:
-  pqc migration plan [--target HOST:PORT ...] [--ca FILE]
-  pqc migration scan [--total-timeout 5m] plan.json
+  pqc migration plan [--target HOST:PORT ...] [--ca FILE] [--observer openssl --helper-sha256 HASH]
+  pqc migration scan [--total-timeout 5m] [--openssl-helper FILE --openssl-sha256 HASH] plan.json
   pqc migration diff before.json after.json
   pqc migration impact --from POLICY --to POLICY [--max-age 24h] observations.json
-  pqc migration gate --require-profile ID [--require-profile ID ...] [--require-hybrid] [--max-age 24h] observations.json
+  pqc migration gate --require-profile ID [--require-profile ID ...] [--require-hybrid] [--require-pq-authentication] [--max-age 24h] observations.json
   pqc migration cbom observations.json
 
 All commands output JSON. A failed gate exits 3; malformed input/operation failure exits 1.
@@ -59,6 +59,10 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 		var targets stringList
 		fs.Var(&targets, "target", "authorized endpoint (repeatable)")
 		ca := fs.String("ca", "", "exclusive PEM trust roots")
+		observer := fs.String("observer", "go", "go or openssl")
+		helperHash := fs.String("helper-sha256", "", "pinned OpenSSL helper digest")
+		var sigs stringList
+		fs.Var(&sigs, "signature-algorithm", "offered handshake signature (repeatable)")
 		timeout := fs.Duration("timeout", 10*time.Second, "per-probe timeout")
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
@@ -67,6 +71,11 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 			return a.fail(fmt.Errorf("plan requires --target"))
 		}
 		p := migration.Plan{Schema: migration.PlanSchema, TimeoutMillis: int(timeout.Milliseconds()), CryptoPolicy: pqc.CryptoPolicyPQC, Trusts: []migration.Trust{{ID: "system", Mode: "system"}}, Profiles: []migration.Profile{{ID: "hybrid-768", Group: "X25519MLKEM768", TLSVersion: "TLS 1.3"}, {ID: "hybrid-p256", Group: "SecP256r1MLKEM768", TLSVersion: "TLS 1.3"}, {ID: "hybrid-1024", Group: "SecP384r1MLKEM1024", TLSVersion: "TLS 1.3"}, {ID: "p384", Group: "P-384", TLSVersion: "TLS 1.3"}}}
+		if *observer == "openssl" {
+			p.Observer = &migration.Observer{Backend: "openssl", HelperSHA256: *helperHash, SignatureAlgorithms: sigs}
+		} else if *observer != "go" || *helperHash != "" || len(sigs) > 0 {
+			return a.fail(fmt.Errorf("signature/helper settings require OpenSSL observer"))
+		}
 		for _, target := range targets {
 			p.Targets = append(p.Targets, migration.Target{ID: target, Address: target})
 		}
@@ -82,6 +91,8 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 		}
 		return writeJSON(a.stdout, a.stderr, p)
 	case "scan":
+		helper := fs.String("openssl-helper", "", "caller-trusted observer executable")
+		hash := fs.String("openssl-sha256", "", "independently trusted observer SHA-256")
 		total := fs.Duration("total-timeout", 5*time.Minute, "overall scan deadline (max 1h)")
 		if err := fs.Parse(args[1:]); err != nil {
 			return 2
@@ -99,7 +110,7 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 		}
 		ctx, cancel := context.WithTimeout(a.ctx, *total)
 		defer cancel()
-		matrix, err := migration.ProbeMatrix(ctx, plan)
+		matrix, err := migration.ProbeMatrixWithRuntime(ctx, plan, migration.Runtime{OpenSSLHelper: *helper, OpenSSLHelperSHA256: *hash})
 		if code := writeJSON(a.stdout, a.stderr, matrix); code != 0 {
 			return code
 		}
@@ -150,6 +161,7 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 		var profiles stringList
 		fs.Var(&profiles, "require-profile", "profile required across every target and trust input (repeatable)")
 		hybrid := fs.Bool("require-hybrid", false, "require hybrid key establishment")
+		auth := fs.Bool("require-pq-authentication", false, "require observed PQ handshake and verified PQ certificate path")
 		verified := fs.Bool("require-verified", true, "require successful certificate verification")
 		age := fs.Duration("max-age", 24*time.Hour, "observation freshness limit")
 		if err := fs.Parse(args[1:]); err != nil {
@@ -162,7 +174,7 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 		if err != nil {
 			return a.fail(err)
 		}
-		result, err := migration.EvaluateGate(m, migration.Gate{RequiredProfiles: profiles, RequireHybrid: *hybrid, RequireVerified: *verified, MaxAgeSeconds: int64(age.Seconds())}, time.Now().UTC())
+		result, err := migration.EvaluateGate(m, migration.Gate{RequirePQAuthentication: *auth, RequiredProfiles: profiles, RequireHybrid: *hybrid, RequireVerified: *verified, MaxAgeSeconds: int64(age.Seconds())}, time.Now().UTC())
 		if err != nil {
 			return a.fail(err)
 		}

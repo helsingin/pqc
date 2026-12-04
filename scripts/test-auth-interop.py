@@ -4,6 +4,7 @@ OpenSSL produces wire certificates; pqc/CIRCL independently verifies signatures.
 No host trust store is modified. Private keys are deleted with the temp directory.
 """
 import argparse
+import datetime
 import hashlib
 import json
 import pathlib
@@ -27,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pqc', required=True)
     parser.add_argument('--openssl', default='openssl')
+    parser.add_argument('--observer', help='also validate integrated authentication observation and gates')
     parser.add_argument('--keep-public-fixtures', help='write public certificates only for independent verifier tests')
     args = parser.parse_args()
     pqc = pathlib.Path(args.pqc).resolve()
@@ -90,6 +92,43 @@ def main():
                         raise RuntimeError('Negative check failed for an unexpected reason: ' + diagnostic)
                 reject(base + ['-CAfile', wrong_ca, '-verify_hostname', 'localhost'], ['unable to get local issuer certificate', 'unable to verify the first certificate'])
                 reject(base + ['-CAfile', ca, '-verify_hostname', 'wrong.invalid'], ['hostname mismatch'])
+                if args.observer:
+                    helper = pathlib.Path(args.observer).resolve()
+                    helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
+                    inspect = [pqc,'tls','inspect','--json','--openssl-helper',helper,'--openssl-sha256',helper_hash,'--signature-algorithm',sigalg,'--ca',ca,'--server-name','localhost']
+                    observed = json.loads(run(inspect + [f'127.0.0.1:{port}']).stdout)
+                    if observed['handshake_signature'] != sigalg or observed['authentication']['status'] != 'post_quantum' or not observed['verified']:
+                        raise RuntimeError('PQ authentication was not observed on the real connection: '+json.dumps(observed))
+                    plan = json.loads(run([pqc,'migration','plan','--target',f'localhost:{port}','--ca',ca,'--observer','openssl','--helper-sha256',helper_hash,'--signature-algorithm',sigalg]).stdout)
+                    plan['targets'][0]['dial_address'] = f'127.0.0.1:{port}'
+                    plan['profiles'] = [plan['profiles'][0]]
+                    plan_path=tmp/'plan.json';plan_path.write_text(json.dumps(plan))
+                    matrix=run([pqc,'migration','scan','--openssl-helper',helper,'--openssl-sha256',helper_hash,plan_path]).stdout
+                    matrix_path=tmp/'matrix.json';matrix_path.write_bytes(matrix)
+                    run([pqc,'migration','gate','--require-profile','hybrid-768','--require-hybrid','--require-pq-authentication',matrix_path])
+                    run([pqc,'migration','diff',matrix_path,matrix_path])
+                    run([pqc,'migration','impact','--from','pqc-v1','--to','cnsa2-2026-v1',matrix_path])
+                    # Sign the exact observed bytes, then verify using only public material.
+                    store=tmp/('store-'+sigalg)
+                    run([pqc,'keys','create','--store',store,'--id','observer','--type','ml-dsa-65'])
+                    public=tmp/'public.json';public.write_bytes(run([pqc,'keys','public','--store',store,'--id','observer']).stdout)
+                    now=datetime.datetime.now(datetime.timezone.utc)
+                    stamp=lambda d:d.isoformat(timespec='seconds').replace('+00:00','Z')
+                    policy=tmp/'policy.json';policy.write_bytes(run([pqc,'evidence','policy','--id','observed-auth','--purpose','deployment-observation','--context','loopback-test','--not-before',stamp(now-datetime.timedelta(hours=1)),'--not-after',stamp(now+datetime.timedelta(hours=1)),'--public-key',public]).stdout)
+                    signed=tmp/'evidence.json';signed.write_bytes(run([pqc,'evidence','sign','--store',store,'--policy',policy,'--payload',matrix_path]).stdout)
+                    verify=[pqc,'evidence','verify','--policy',policy,'--payload',matrix_path,'--public-key',public,signed]
+                    run(verify)
+                    matrix_path.write_bytes(matrix+b' ');run(verify,ok=False);matrix_path.write_bytes(matrix)
+                    cbom=json.loads(run([pqc,'migration','cbom',matrix_path]).stdout)
+                    if not any(c['name']==sigalg for c in cbom['components']):raise RuntimeError('CBOM omitted observed handshake signature')
+                    wrong_name=list(inspect);wrong_name[wrong_name.index('--server-name')+1]='wrong.invalid'
+                    rejected=json.loads(run(wrong_name+[f'127.0.0.1:{port}']).stdout)
+                    if rejected['verified'] or rejected['authentication']['status']!='unverified':raise RuntimeError('Wrong hostname authenticated')
+                    wrong_trust=list(inspect);wrong_trust[wrong_trust.index('--ca')+1]=wrong_ca
+                    rejected=json.loads(run(wrong_trust+[f'127.0.0.1:{port}']).stdout)
+                    if rejected['verified']:raise RuntimeError('Untrusted root authenticated')
+                    wrong_digest=list(inspect);wrong_digest[wrong_digest.index('--openssl-sha256')+1]='0'*64
+                    run(wrong_digest+[f'127.0.0.1:{port}'],ok=False)
                 # Classical-only signature negotiation must not silently downgrade.
                 classical = [x if x != sigalg else 'ecdsa_secp256r1_sha256' for x in base]
                 reject(classical + ['-CAfile', ca, '-verify_hostname', 'localhost'], ['alert handshake failure', 'no suitable signature algorithm', 'no shared signature algorithms'])
@@ -99,10 +138,34 @@ def main():
                     server.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     server.kill(); server.wait()
-            results.append({'algorithm': alg, 'independent_signature_verifier': 'pqc/CIRCL', 'certificate_sha256': result['certificate_sha256'], 'tls_client_and_server': version, 'tls_version': 'TLS 1.3', 'group': 'X25519MLKEM768', 'certificate_authentication': alg, 'positive': True, 'negative_checks': ['corrupt signature', 'wrong issuer', 'untrusted CA', 'wrong hostname', 'classical signature downgrade']})
+            results.append({'algorithm': alg, 'independent_signature_verifier': 'pqc/CIRCL', 'certificate_sha256': result['certificate_sha256'], 'tls_client_and_server': version, 'tls_version': 'TLS 1.3', 'group': 'X25519MLKEM768', 'certificate_authentication': alg, 'integrated_observer_tested': bool(args.observer), 'positive': True, 'negative_checks': ['corrupt signature', 'wrong issuer', 'untrusted CA', 'wrong hostname', 'classical signature downgrade']})
             if args.keep_public_fixtures:
                 output = pathlib.Path(args.keep_public_fixtures); output.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ca, output / ca.name); shutil.copyfile(leaf, output / leaf.name)
+        if args.observer:
+            # Same ML-DSA leaf key, signed by a classical CA: authentication is mixed.
+            classical_ca=tmp/'ec-ca.pem';classical_key=tmp/'ec-ca.key';mixed=tmp/'mixed.pem'
+            run([openssl,'req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:secp384r1','-noenc','-keyout',classical_key,'-out',classical_ca,'-subj','/CN=classical root','-days','1','-addext','basicConstraints=critical,CA:TRUE','-addext','keyUsage=critical,keyCertSign,cRLSign'])
+            run([openssl,'x509','-req','-in',csr,'-CA',classical_ca,'-CAkey',classical_key,'-set_serial','3','-days','1','-extfile',ext,'-out',mixed])
+            with socket.socket() as sock:
+                sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+            server=subprocess.Popen([openssl,'s_server','-accept',f'127.0.0.1:{port}','-cert',str(mixed),'-key',str(key),'-tls1_3','-groups','X25519MLKEM768','-www','-quiet'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            try:
+                deadline=time.monotonic()+10
+                while True:
+                    if server.poll() is not None:raise RuntimeError('Mixed-chain server exited')
+                    try:
+                        with socket.create_connection(('127.0.0.1',port),timeout=.2):break
+                    except OSError:
+                        if time.monotonic()>deadline:raise RuntimeError('Mixed-chain server readiness timeout')
+                        time.sleep(.05)
+                report=json.loads(run([pqc,'tls','inspect','--json','--openssl-helper',helper,'--openssl-sha256',helper_hash,'--ca',classical_ca,'--server-name','localhost',f'127.0.0.1:{port}']).stdout)
+                if not report['verified'] or report['authentication']['status']!='mixed' or report['handshake_signature']!='mldsa87':raise RuntimeError('Mixed authentication misclassified')
+                results.append({'algorithm':'ML-DSA-87 leaf / P-384 issuer','positive':True,'authentication':'mixed','integrated_observer_tested':True})
+            finally:
+                server.terminate()
+                try:server.wait(timeout=5)
+                except subprocess.TimeoutExpired:server.kill();server.wait()
     print(json.dumps({'schema': 'pqc.auth-interop-run.v1', 'openssl': version, 'pqc_binary_sha256': hashlib.sha256(pqc.read_bytes()).hexdigest(), 'results': results, 'scope': 'Loopback OpenSSL TLS plus independent CIRCL certificate-signature verification; no browser acceptance or hardware certification claimed'}, indent=2))
 
 

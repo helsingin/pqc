@@ -266,3 +266,6 @@ exchange; `PQC_TLS_REQUIRE_PQC=true` is equivalent. Keys created with
 `--type ml-kem-1024` use HKDF-SHA384 envelopes, while ML-KEM-768 compatibility is
 preserved. See [cryptographic policies](cryptographic-policies.md) for examples,
 exact rules and limitations.
+
+See [authentication observation](authentication-observation.md) for the optional
+OpenSSL helper, v2 matrix compatibility and `--require-pq-authentication` gate.

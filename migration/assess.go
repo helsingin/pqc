@@ -11,10 +11,11 @@ import (
 )
 
 type Gate struct {
-	RequiredProfiles []string `json:"required_profiles"`
-	RequireVerified  bool     `json:"require_verified"`
-	RequireHybrid    bool     `json:"require_hybrid"`
-	MaxAgeSeconds    int64    `json:"max_age_seconds"`
+	RequirePQAuthentication bool     `json:"require_pq_authentication,omitempty"`
+	RequiredProfiles        []string `json:"required_profiles"`
+	RequireVerified         bool     `json:"require_verified"`
+	RequireHybrid           bool     `json:"require_hybrid"`
+	MaxAgeSeconds           int64    `json:"max_age_seconds"`
 }
 type GateFinding struct {
 	Probe   string   `json:"probe"`
@@ -86,6 +87,9 @@ func EvaluateGate(m Matrix, g Gate, now time.Time) (GateResult, error) {
 					if p.Outcome != "observed" {
 						finding.Reasons = append(finding.Reasons, "Probe was inconclusive; required behavior was not demonstrated")
 					} else {
+						if g.RequirePQAuthentication && pqc.EvaluateTLSAuthentication(*p.Report).Status != "post_quantum" {
+							finding.Reasons = append(finding.Reasons, "Verified PQ authentication was not observed on this connection")
+						}
 						if g.RequireVerified && !p.Report.Verified {
 							finding.Reasons = append(finding.Reasons, "Certificate verification did not succeed")
 						}
@@ -138,12 +142,13 @@ func probeConfig(m Matrix, p Probe) any {
 		}
 	}
 	return struct {
-		Target  Target
-		Profile Profile
-		Trust   Trust
-		Timeout int
-		Policy  string
-	}{target, profile, trust, m.Plan.TimeoutMillis, m.Plan.CryptoPolicy}
+		Target   Target
+		Profile  Profile
+		Trust    Trust
+		Timeout  int
+		Policy   string
+		Observer *Observer
+	}{target, profile, trust, m.Plan.TimeoutMillis, m.Plan.CryptoPolicy, m.Plan.Observer}
 }
 
 // Compare ignores timing jitter and certificate ordering within alternate paths.
@@ -194,7 +199,7 @@ func Compare(before, after Matrix) (Comparison, error) {
 				pairs := []struct {
 					name string
 					a, b any
-				}{{"key_exchange", x.KeyExchange, y.KeyExchange}, {"tls_version", x.TLSVersion, y.TLSVersion}, {"cipher_suite", x.CipherSuite, y.CipherSuite}, {"verified", x.Verified, y.Verified}, {"remote_address", x.RemoteAddress, y.RemoteAddress}, {"presented_certificates", certIDs(x.Certificates), certIDs(y.Certificates)}, {"verified_paths", pathIDs(x.VerifiedChains), pathIDs(y.VerifiedChains)}}
+				}{{"observer", x.Observer, y.Observer}, {"handshake_signature", x.HandshakeSignature, y.HandshakeSignature}, {"authentication", pqc.EvaluateTLSAuthentication(*x), pqc.EvaluateTLSAuthentication(*y)}, {"key_exchange", x.KeyExchange, y.KeyExchange}, {"tls_version", x.TLSVersion, y.TLSVersion}, {"cipher_suite", x.CipherSuite, y.CipherSuite}, {"verified", x.Verified, y.Verified}, {"remote_address", x.RemoteAddress, y.RemoteAddress}, {"presented_certificates", certIDs(x.Certificates), certIDs(y.Certificates)}, {"verified_paths", pathIDs(x.VerifiedChains), pathIDs(y.VerifiedChains)}}
 				for _, pair := range pairs {
 					if !reflect.DeepEqual(pair.a, pair.b) {
 						d.Fields = append(d.Fields, pair.name)

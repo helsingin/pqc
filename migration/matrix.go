@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"reflect"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -21,8 +22,10 @@ import (
 	"github.com/helsingin/pqc/internal/strictjson"
 )
 
-const PlanSchema = "pqc.probe-plan.v1"
-const MatrixSchema = "pqc.probe-matrix.v1"
+const PlanSchema = "pqc.probe-plan.v2"
+const LegacyPlanSchema = "pqc.probe-plan.v1"
+const MatrixSchema = "pqc.probe-matrix.v2"
+const LegacyMatrixSchema = "pqc.probe-matrix.v1"
 const MaxDocumentBytes = 32 << 20
 const MaxProbes = 256
 
@@ -43,7 +46,20 @@ type Trust struct {
 	Mode string `json:"mode"` // system or pem; PEM roots are exclusive
 	PEM  []byte `json:"pem,omitempty"`
 }
+
+// Observer selects a pinned optional TLS implementation. Executable paths and
+// independently trusted digests are runtime inputs, never executed from a plan.
+type Observer struct {
+	Backend             string   `json:"backend"`
+	HelperSHA256        string   `json:"helper_sha256"`
+	SignatureAlgorithms []string `json:"signature_algorithms,omitempty"`
+}
+type Runtime struct {
+	OpenSSLHelper       string
+	OpenSSLHelperSHA256 string
+}
 type Plan struct {
+	Observer      *Observer `json:"observer,omitempty"`
 	Schema        string    `json:"schema"`
 	Targets       []Target  `json:"targets"`
 	Profiles      []Profile `json:"profiles"`
@@ -167,8 +183,25 @@ func unique(ids []string) error {
 	return nil
 }
 func (p Plan) Validate() error {
-	if p.Schema != PlanSchema {
+	if p.Schema != PlanSchema && p.Schema != LegacyPlanSchema {
 		return fmt.Errorf("migration: unknown plan schema")
+	}
+	if p.Observer != nil {
+		if p.Schema == LegacyPlanSchema || p.Observer.Backend != "openssl" {
+			return fmt.Errorf("migration: OpenSSL observer requires a v2 plan")
+		}
+		hash, err := hex.DecodeString(p.Observer.HelperSHA256)
+		if err != nil || len(hash) != 32 || p.Observer.HelperSHA256 != strings.ToLower(p.Observer.HelperSHA256) {
+			return fmt.Errorf("migration: observer requires lowercase SHA-256")
+		}
+		if len(p.Observer.SignatureAlgorithms) > 16 {
+			return fmt.Errorf("migration: too many signature schemes")
+		}
+		for _, sig := range p.Observer.SignatureAlgorithms {
+			if len(sig) > 64 || sig == "" || strings.ContainsAny(sig, ":\x00\r\n ") {
+				return fmt.Errorf("migration: invalid signature scheme")
+			}
+		}
 	}
 	if len(p.Targets) == 0 || len(p.Targets) > 64 || len(p.Profiles) == 0 || len(p.Profiles) > 16 || len(p.Trusts) == 0 || len(p.Trusts) > 8 || len(p.Targets)*len(p.Profiles)*len(p.Trusts) > MaxProbes {
 		return fmt.Errorf("migration: plan must contain 1..%d probes", MaxProbes)
@@ -265,12 +298,21 @@ func trustPool(t Trust) (*x509.CertPool, TrustIdentity, error) {
 // never interpreted as proof of unsupported algorithms. There are no retries or
 // application requests. Callers authorize targets and provide an overall deadline.
 func ProbeMatrix(ctx context.Context, p Plan) (Matrix, error) {
+	return ProbeMatrixWithRuntime(ctx, p, Runtime{})
+}
+func ProbeMatrixWithRuntime(ctx context.Context, p Plan, runtime Runtime) (Matrix, error) {
 	m := Matrix{Schema: MatrixSchema, Tool: ToolIdentity(), Plan: p, StartedAt: time.Now().UTC(), Probes: []Probe{}}
 	if ctx == nil {
 		return m, fmt.Errorf("migration: context required")
 	}
 	if err := p.Validate(); err != nil {
 		return m, err
+	}
+	if p.Observer != nil && (runtime.OpenSSLHelper == "" || runtime.OpenSSLHelperSHA256 != p.Observer.HelperSHA256) {
+		return m, fmt.Errorf("migration: supply an independently trusted helper path and matching SHA-256")
+	}
+	if p.Observer == nil && (runtime.OpenSSLHelper != "" || runtime.OpenSSLHelperSHA256 != "") {
+		return m, fmt.Errorf("migration: helper supplied for a Go plan")
 	}
 	pools := make([]*x509.CertPool, len(p.Trusts))
 	for i, t := range p.Trusts {
@@ -291,7 +333,12 @@ func ProbeMatrix(ctx context.Context, p Plan) (Matrix, error) {
 				group, _ := Group(profile.Group)
 				ver, _ := version(profile.TLSVersion)
 				probe := Probe{TargetID: target.ID, ProfileID: profile.ID, TrustID: trust.ID, StartedAt: time.Now().UTC(), Outcome: "inconclusive"}
-				report, err := pqc.InspectTLS(ctx, target.Address, pqc.TLSInspectOptions{ServerName: target.ServerName, DialAddress: target.DialAddress, Timeout: time.Duration(p.TimeoutMillis) * time.Millisecond, RootCAs: pools[ti], CurvePreferences: []tls.CurveID{group}, MinVersion: ver, MaxVersion: ver, CryptoPolicy: p.CryptoPolicy})
+				options := pqc.TLSInspectOptions{ServerName: target.ServerName, DialAddress: target.DialAddress, Timeout: time.Duration(p.TimeoutMillis) * time.Millisecond, RootCAs: pools[ti], CurvePreferences: []tls.CurveID{group}, MinVersion: ver, MaxVersion: ver, CryptoPolicy: p.CryptoPolicy}
+				if p.Observer != nil {
+					options.RootCAs = nil
+					options.OpenSSL = &pqc.OpenSSLInspectOptions{HelperPath: runtime.OpenSSLHelper, HelperSHA256: runtime.OpenSSLHelperSHA256, RootPEM: trust.PEM, SignatureAlgorithms: p.Observer.SignatureAlgorithms}
+				}
+				report, err := pqc.InspectTLS(ctx, target.Address, options)
 				probe.DurationMillis = time.Since(probe.StartedAt).Milliseconds()
 				if err != nil {
 					probe.Error = err.Error()
@@ -312,11 +359,14 @@ func probeKey(p Probe) string {
 	return string(b)
 }
 func (m Matrix) Validate() error {
-	if m.Schema != MatrixSchema {
+	if m.Schema != MatrixSchema && m.Schema != LegacyMatrixSchema {
 		return fmt.Errorf("migration: unknown matrix schema")
 	}
 	if err := m.Plan.Validate(); err != nil {
 		return err
+	}
+	if m.Schema == LegacyMatrixSchema && (m.Plan.Schema != LegacyPlanSchema || m.Plan.Observer != nil) {
+		return fmt.Errorf("migration: v1 matrix cannot contain v2 observation settings")
 	}
 	if m.StartedAt.IsZero() || m.FinishedAt.Before(m.StartedAt) || len(m.Probes) > MaxProbes {
 		return fmt.Errorf("migration: invalid observation interval/count")
@@ -357,6 +407,25 @@ func (m Matrix) Validate() error {
 		case "observed":
 			if p.Error != "" || p.Report == nil {
 				return fmt.Errorf("migration: missing observed report")
+			}
+			if m.Plan.Observer == nil {
+				if p.Report.Observer != nil || p.Report.HandshakeSignature != "" || p.Report.Authentication != nil || p.Report.SessionResumed {
+					return fmt.Errorf("migration: Go observation cannot claim OpenSSL authentication")
+				}
+			} else {
+				o := p.Report.Observer
+				if o == nil || o.Backend != "openssl" || o.Version == "" || o.HelperSHA256 != m.Plan.Observer.HelperSHA256 || p.Report.SessionResumed || p.Report.Authentication == nil || !reflect.DeepEqual(*p.Report.Authentication, pqc.EvaluateTLSAuthentication(*p.Report)) {
+					return fmt.Errorf("migration: inconsistent authentication/provenance")
+				}
+				if len(m.Plan.Observer.SignatureAlgorithms) > 0 {
+					found := false
+					for _, sig := range m.Plan.Observer.SignatureAlgorithms {
+						found = found || sig == p.Report.HandshakeSignature
+					}
+					if !found {
+						return fmt.Errorf("migration: signature scheme was not offered")
+					}
+				}
 			}
 			if p.Report.InspectedAt.Before(p.StartedAt) || p.Report.InspectedAt.After(m.FinishedAt) {
 				return fmt.Errorf("migration: report timestamp outside probe interval")

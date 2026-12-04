@@ -24,9 +24,16 @@ service audit belong to OpenBao. This toolkit supplies cryptographic operations,
 assessment and portable evidence; Keyman supplies PKCS#11 token operations.
 See [architecture and scope](docs/architecture.md) for the integration boundary.
 
-## Release v0.3.0
+## Release v0.3.1
 
-[v0.3.0](https://github.com/helsingin/pqc/releases/tag/v0.3.0) adds:
+[v0.3.1](https://github.com/helsingin/pqc/releases/tag/v0.3.1) adds integrated
+OpenSSL authentication observation, migration gates/CBOM/signed evidence, and
+experimental MTC browser acceptance and rejection tests with explicit wire and
+trust scope. See [authentication observation](docs/authentication-observation.md).
+The portable Go build remains independent of OpenSSL; its optional helper is built
+locally from source.
+
+The preceding v0.3.0 added:
 
 - ML-KEM-1024 envelopes with HKDF-SHA384 and AES-256-GCM, preserving existing
   ML-KEM-768 ciphertext compatibility.
@@ -39,7 +46,7 @@ See [architecture and scope](docs/architecture.md) for the integration boundary.
 Readiness scores now account for authentication gaps and selected cryptographic
 policies. See [policy rules and compatibility](docs/cryptographic-policies.md).
 
-## Migration updates (unreleased)
+## Migration updates
 
 TLS inspection now captures verified certificate paths, including unsent roots,
 and reports the announced March 15, 2027 Chrome P-256 CA restriction separately
@@ -49,7 +56,7 @@ fallback; standalone X25519/P-256-only peers must upgrade.
 See [December 2026 migration guidance](docs/pqc-migration-2026.md) for CIRG's
 recommendations, browser-rule scope and transport compatibility details.
 
-## Integrated migration workflow (unreleased)
+## Integrated migration workflow
 
 - Repeat bounded TLS probe matrices and compare saved observations.
 - Reassess pinned PQ/CNSA and browser rules without overwriting original findings.
@@ -62,7 +69,8 @@ recommendations, browser-rule scope and transport compatibility details.
 
 Start with the [migration workflow](docs/migration-workflow.md),
 [authentication interoperability](docs/authentication-interop.md), and
-[validation record](docs/migration-validation.md). See [security scope](SECURITY.md)
+[authentication validation](docs/authentication-observation-validation.md) and
+[earlier migration validation](docs/migration-validation.md). See [security scope](SECURITY.md)
 and the [external review package](docs/external-review.md); no independent audit
 has been completed for this increment.
 

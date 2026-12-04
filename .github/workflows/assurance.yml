@@ -51,29 +51,51 @@ jobs:
       - run: |
           mkdir -p dist
           go build -trimpath -o dist/pqc ./cmd/pqc
-          brew install openssl@3
-          python3 scripts/test-auth-interop.py --pqc dist/pqc --openssl "$(brew --prefix openssl@3)/bin/openssl" > dist/auth-interop.json
+          brew install openssl@3 pkgconf
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"
+          scripts/build-tls-observer.sh dist/pqc-tls-observer
+          python3 scripts/test-auth-interop.py --pqc dist/pqc --observer dist/pqc-tls-observer --openssl "$(brew --prefix openssl@3)/bin/openssl" > dist/auth-interop.json
           python3 scripts/test-mtc-interop.py --pqc dist/pqc --draft plants-07 > dist/mtc-07.json
           python3 scripts/test-mtc-interop.py --pqc dist/pqc --draft plants-09 > dist/mtc-09.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: wire-interop
           path: dist/*.json
+  linux-observer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.11'
+      - run: |
+          mkdir -p dist
+          CGO_ENABLED=0 go build -trimpath -o dist/pqc ./cmd/pqc
+          docker build -f scripts/interop/Containerfile.observer -t pqc-observer .
+          docker run --rm -v "$PWD:/sources:ro" pqc-observer bash -c 'scripts/build-tls-observer.sh /tmp/pqc-tls-observer && python3 scripts/test-auth-interop.py --pqc dist/pqc --observer /tmp/pqc-tls-observer' > dist/linux-observer.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-observer
+          path: dist/linux-observer.json
   browser-interop:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.4'
       - run: |
           mkdir -p dist
           docker build -f scripts/interop/Containerfile.browser -t pqc-browser-interop .
           docker run --rm --shm-size=1g -v "$PWD:/sources:ro" pqc-browser-interop --disposable-container > dist/browser-auth.json
+          python3 scripts/test-mtc-browser.py --image pqc-browser-interop > dist/browser-mtc.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: browser-interop
-          path: dist/browser-auth.json
+          path: dist/browser-*.json
   release-candidate:
     if: github.event_name == 'workflow_dispatch'
-    needs: [test, fuzz-and-schema, wire-interop, browser-interop]
+    needs: [test, fuzz-and-schema, wire-interop, linux-observer, browser-interop]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

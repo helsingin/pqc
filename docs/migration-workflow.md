@@ -118,3 +118,6 @@ The schema checker pins both the CycloneDX repository revision and schema digest
 and rejects unpinned external references. All observation JSON decoding rejects
 unknown/duplicate fields and oversized inputs. These structural checks do not
 prove the observer was honest.
+
+See [authentication observation](authentication-observation.md) for the optional
+OpenSSL helper, v2 matrix compatibility and `--require-pq-authentication` gate.

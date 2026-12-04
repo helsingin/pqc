@@ -134,7 +134,8 @@ func EvaluateTLSCryptoPolicy(report TLSReport, id string) (CryptoAssessment, err
 		status, reason = assessCertificateSignature(c, issuers, id)
 		a.add(prefix+".issuer_signature", c.SignatureAlgorithm, status, reason)
 	}
-	a.add("handshake_signature", "", "unknown", "The selected TLS handshake signature scheme is not exposed by the inspector; certificate signatures do not establish it")
+	handshakeStatus, handshakeReason := assessHandshake(report, id)
+	a.add("handshake_signature", report.HandshakeSignature, handshakeStatus, handshakeReason)
 	assessVerifiedPaths(&a, report, id)
 	if report.Verified {
 		a.add("certificate_verification", report.VerificationMode, "pass", "Certificate verification succeeded; this does not establish post-quantum authentication")

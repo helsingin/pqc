@@ -28,6 +28,10 @@ func (a *app) runTLS(args []string) int {
 func (a *app) runTLSInspect(args []string) int {
 	fs := a.flagSet("pqc tls inspect")
 	cryptoPolicy := fs.String("crypto-policy", pqc.CryptoPolicyPQC, "versioned cryptographic assessment policy")
+	helper := fs.String("openssl-helper", "", "use optional OpenSSL observer executable")
+	helperHash := fs.String("openssl-sha256", "", "externally trusted helper SHA-256")
+	var sigs stringList
+	fs.Var(&sigs, "signature-algorithm", "offered OpenSSL handshake signature (repeatable)")
 	jsonOut := fs.Bool("json", false, "write JSON report")
 	serverName := fs.String("server-name", "", "override TLS server name")
 	caFile := fs.String("ca", "", "CA PEM file for server verification")
@@ -47,7 +51,21 @@ func (a *app) runTLSInspect(args []string) int {
 		InsecureSkipVerify: *insecure,
 		PQC:                *pqcPreferred,
 	}
-	if *caFile != "" {
+	if *helper != "" {
+		opts.OpenSSL = &pqc.OpenSSLInspectOptions{HelperPath: *helper, HelperSHA256: *helperHash, SignatureAlgorithms: sigs}
+		if *caFile != "" {
+			data, err := readBounded(*caFile, 1<<20)
+			if err != nil {
+				return a.fail(err)
+			}
+			if len(data) == 0 {
+				return a.fail(fmt.Errorf("explicit CA file is empty"))
+			}
+			opts.OpenSSL.RootPEM = data
+		}
+	} else if *helperHash != "" || len(sigs) > 0 {
+		return a.fail(fmt.Errorf("helper hash/signatures require --openssl-helper"))
+	} else if *caFile != "" {
 		pool, err := loadCertPool(*caFile)
 		if err != nil {
 			return a.fail(err)
@@ -68,6 +86,10 @@ func (a *app) runTLSInspect(args []string) int {
 func (a *app) runTLSReadiness(args []string) int {
 	fs := a.flagSet("pqc tls readiness")
 	cryptoPolicy := fs.String("crypto-policy", pqc.CryptoPolicyPQC, "versioned cryptographic assessment policy")
+	helper := fs.String("openssl-helper", "", "use optional OpenSSL observer executable")
+	helperHash := fs.String("openssl-sha256", "", "externally trusted helper SHA-256")
+	var sigs stringList
+	fs.Var(&sigs, "signature-algorithm", "offered OpenSSL handshake signature (repeatable)")
 	jsonOut := fs.Bool("json", false, "write JSON report")
 	policyID := fs.String("policy", pqc.TLSReadinessPolicyPublicWeb2029, "readiness policy")
 	serverName := fs.String("server-name", "", "override TLS server name")
@@ -92,7 +114,21 @@ func (a *app) runTLSReadiness(args []string) int {
 		InsecureSkipVerify: *insecure,
 		PQC:                *pqcPreferred,
 	}
-	if *caFile != "" {
+	if *helper != "" {
+		opts.OpenSSL = &pqc.OpenSSLInspectOptions{HelperPath: *helper, HelperSHA256: *helperHash, SignatureAlgorithms: sigs}
+		if *caFile != "" {
+			data, err := readBounded(*caFile, 1<<20)
+			if err != nil {
+				return a.fail(err)
+			}
+			if len(data) == 0 {
+				return a.fail(fmt.Errorf("explicit CA file is empty"))
+			}
+			opts.OpenSSL.RootPEM = data
+		}
+	} else if *helperHash != "" || len(sigs) > 0 {
+		return a.fail(fmt.Errorf("helper hash/signatures require --openssl-helper"))
+	} else if *caFile != "" {
 		pool, err := loadCertPool(*caFile)
 		if err != nil {
 			return a.fail(err)
@@ -113,6 +149,9 @@ func (a *app) runTLSReadiness(args []string) int {
 }
 
 func printTLSReport(a *app, report pqc.TLSReport) {
+	if report.Authentication != nil {
+		fmt.Fprintf(a.stdout, "handshake_signature: %s\ncertificate_path_authentication: %s\nauthentication: %s\n", report.HandshakeSignature, report.Authentication.CertificatePath, report.Authentication.Status)
+	}
 	printCryptoAssessment(a, report.CryptoAssessment)
 	printBrowserAssessment(a, report.BrowserAssessment)
 	_, _ = fmt.Fprintf(a.stdout, "target: %s\n", report.Target)
@@ -140,6 +179,9 @@ func printTLSReport(a *app, report pqc.TLSReport) {
 }
 
 func printTLSReadinessReport(a *app, report pqc.TLSReport, readiness pqc.TLSReadiness) {
+	if report.Authentication != nil {
+		fmt.Fprintf(a.stdout, "handshake_signature: %s\ncertificate_path_authentication: %s\nauthentication: %s\n", report.HandshakeSignature, report.Authentication.CertificatePath, report.Authentication.Status)
+	}
 	printCryptoAssessment(a, report.CryptoAssessment)
 	printBrowserAssessment(a, report.BrowserAssessment)
 	_, _ = fmt.Fprintf(a.stdout, "target: %s\n", report.Target)
@@ -170,6 +212,10 @@ func (a *app) printTLSUsage() {
 	_, _ = fmt.Fprint(a.stderr, `Usage:
   pqc tls inspect [--json] [--crypto-policy POLICY] [--server-name NAME] HOST:PORT
   pqc tls readiness [--json] [--policy public-web-2029] [--crypto-policy POLICY] [--server-name NAME] HOST:PORT
+
+Optional observer: --openssl-helper FILE --openssl-sha256 TRUSTED_SHA256
+  [--signature-algorithm mldsa65 ...] [--ca exclusive-roots.pem]
+The helper requires OpenSSL 3.5+; its digest does not pin dynamic libraries.
 
 Cryptographic policies: pqc-v1 (default), cnsa2-2026-v1, cnsa1-transition-2026-v1.
 Assessment does not enforce a transport policy or certify CNSA compliance.
