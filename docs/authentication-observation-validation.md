@@ -2,7 +2,7 @@
 
 December 4, 2026; `feat/authentication-observation`, based on `b4d858f`.
 This record describes local worktree checks. GitHub release artifacts and CI
-provenance are supplied separately with v0.3.1; these public JSON records are
+provenance are supplied separately with v1.0.0; these public JSON records are
 unsigned local results and are not an independent audit.
 
 | Check | Result |
