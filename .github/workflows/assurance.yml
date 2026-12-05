@@ -39,6 +39,8 @@ jobs:
           .venv/bin/pip install jsonschema==4.23.0
           PQC_CBOM_FIXTURE_OUT=/tmp/cbom.json go test ./migration -run TestCBOMReferencesAndSchemaFixture -count=1
           .venv/bin/python scripts/check-cbom-schema.py /tmp/cbom.json
+          PQC_GO127_CBOM_FIXTURE_OUT=/tmp/go127-cbom.json go test ./cmd/pqc -run '^TestExplicitProbeCLIProfiles$' -count=1
+          .venv/bin/python scripts/check-cbom-schema.py /tmp/go127-cbom.json
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   wire-interop:
     runs-on: macos-15

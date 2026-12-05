@@ -86,6 +86,15 @@ The Go 1.27 upgrade retains CIRCL, existing key/envelope formats and managed TLS
 defaults. See [TLS inspection](docs/tls-inspection.md) for native capabilities and
 the features currently exposed by this project.
 
+For migration coverage, `tls inspect` and `tls readiness` accept explicit
+`--group` and `--tls-version` selections. `migration plan` accepts repeatable
+`--profile ID:GROUP:VERSION` options to compare classical, hybrid and standalone
+PQ configurations. For example, `--profile pure:MLKEM1024:1.3` selects a standalone
+probe; it does not change transport defaults. Native ML-DSA probing has
+[documented negotiation limits](docs/authentication-observation.md); the optional
+OpenSSL observer continues to cover affected certificate paths and observe the
+selected handshake signature.
+
 ```sh
 go install github.com/helsingin/pqc/cmd/pqc@latest
 go install github.com/helsingin/pqc/cmd/pqcd@latest

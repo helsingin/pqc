@@ -26,6 +26,31 @@ JSON to select profiles, add trust inputs or set each target's `server_name`,
 TLS 1.2 and classical groups can be selected explicitly for compatibility tests.
 These probe profiles are distinct from the artifact profiles under `pqc profiles`.
 
+Alternatively, repeat `--profile ID:GROUP:VERSION` to select the exact probes:
+
+```sh
+pqc migration plan --target service.example:443 --ca roots.pem \
+  --profile legacy:P-384:1.2 \
+  --profile hybrid:X25519MLKEM768:1.3 \
+  --profile standalone:MLKEM1024:1.3 > comparison-plan.json
+pqc migration scan comparison-plan.json > observations.json
+```
+
+An explicit profile list replaces the four defaults. Versions are `1.2` and
+`1.3`; PQ groups require `1.3`. All existing classical and hybrid choices remain
+available; see [TLS inspection](tls-inspection.md) for group names. This is a
+coverage selection, not a recommendation to deploy one group over another.
+Standalone ML-KEM-1024 is exported as a KEM in CBOM and cannot satisfy
+`--require-hybrid`. Older plans/matrices remain readable; older binaries that do
+not recognize `MLKEM1024` may reject a plan containing that new group.
+
+Native Go 1.27 ML-DSA certificate support has negotiation limits: it omits ML-DSA
+certificate-signature offers, so a fully ML-DSA-signed OpenSSL path can produce
+an inconclusive handshake. Select the [OpenSSL observer](authentication-observation.md)
+explicitly to inspect that path. Native observations never infer the selected
+handshake signature from a certificate and cannot satisfy
+`--require-pq-authentication` without that missing observation.
+
 The `--ca` input is an **exclusive** public PEM root set, embedded as base64 in
 JSON and hashed in trust provenance. It does not extend system roots. Omitting it
 selects system trust, whose changing contents are not snapshotted. Each matrix

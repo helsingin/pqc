@@ -7,6 +7,15 @@ connection**, alongside the negotiated group, peer certificates, locally verifie
 path, identity-verification result and actual remote address. It sends no
 application data and does not reuse sessions.
 
+The Go 1.27 backend supports native ML-DSA authentication, subject to a certificate
+negotiation limitation: it omits ML-DSA from `signature_algorithms_cert`.
+Go 1.27.4/OpenSSL interoperability tests observe a successful ML-DSA leaf with a
+classical issuer, but a failed handshake for a fully ML-DSA-signed path. The scan
+records that failure as inconclusive. The optional helper remains necessary for
+those paths and for observing the actual handshake signature. No automatic
+backend switch or absence-of-PQ inference is made. CIRCL remains in use for the
+toolkit's cryptographic operations and certificate-signature interoperability checks.
+
 ## Build and run
 
 Build with a C compiler, pkg-config and OpenSSL 3.5 or later:
@@ -19,6 +28,11 @@ pqc tls inspect --json --ca roots.pem \
   --openssl-sha256 TRUSTED_SHA256 \
   --signature-algorithm mldsa65 service.example:443
 ```
+
+Add `--group MLKEM1024 --tls-version 1.3` to select standalone key exchange with
+this observer. The existing classical and hybrid group choices remain available.
+For migration plans, use `--profile standalone:MLKEM1024:1.3` alongside any other
+explicit profiles. Neither selection imposes a deployment policy.
 
 Provision the digest through a trusted build channel. The helper is trusted
 executable code, not sandboxed. The caller hashes and executes a private copy;

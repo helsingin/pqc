@@ -193,7 +193,7 @@ func inspectOpenSSL(ctx context.Context, target string, opts TLSInspectOptions) 
 	}
 	offered, wire := []string{}, []string{}
 	for _, g := range groups {
-		v, ok := map[tls.CurveID]string{tls.X25519MLKEM768: "X25519MLKEM768", tls.SecP256r1MLKEM768: "SecP256r1MLKEM768", tls.SecP384r1MLKEM1024: "SecP384r1MLKEM1024", tls.CurveP256: "P-256", tls.CurveP384: "P-384", tls.CurveP521: "P-521", tls.X25519: "X25519"}[g]
+		v, ok := map[tls.CurveID]string{tls.MLKEM1024: "MLKEM1024", tls.X25519MLKEM768: "X25519MLKEM768", tls.SecP256r1MLKEM768: "SecP256r1MLKEM768", tls.SecP384r1MLKEM1024: "SecP384r1MLKEM1024", tls.CurveP256: "P-256", tls.CurveP384: "P-384", tls.CurveP521: "P-521", tls.X25519: "X25519"}[g]
 		if !ok {
 			return zero, fmt.Errorf("unsupported group")
 		}
@@ -258,7 +258,7 @@ func reportFromOpenSSL(raw opensslObservation, target, name, mode string, offere
 	if raw.Schema != "pqc.openssl-observation.v1" || raw.Version == "" || raw.Resumed || raw.TLSVersion != tlsVersionName(version) || raw.CipherSuite == "" {
 		return zero, fmt.Errorf("invalid observer schema/handshake parameters")
 	}
-	groupNames := map[string]tls.CurveID{"X25519MLKEM768": tls.X25519MLKEM768, "SecP256r1MLKEM768": tls.SecP256r1MLKEM768, "SecP384r1MLKEM1024": tls.SecP384r1MLKEM1024, "prime256v1": tls.CurveP256, "secp256r1": tls.CurveP256, "P-256": tls.CurveP256, "secp384r1": tls.CurveP384, "P-384": tls.CurveP384, "secp521r1": tls.CurveP521, "P-521": tls.CurveP521, "X25519": tls.X25519}
+	groupNames := map[string]tls.CurveID{"MLKEM1024": tls.MLKEM1024, "X25519MLKEM768": tls.X25519MLKEM768, "SecP256r1MLKEM768": tls.SecP256r1MLKEM768, "SecP384r1MLKEM1024": tls.SecP384r1MLKEM1024, "prime256v1": tls.CurveP256, "secp256r1": tls.CurveP256, "P-256": tls.CurveP256, "secp384r1": tls.CurveP384, "P-384": tls.CurveP384, "secp521r1": tls.CurveP521, "P-521": tls.CurveP521, "X25519": tls.X25519}
 	group, ok := groupNames[raw.Group]
 	if !ok {
 		return zero, fmt.Errorf("unknown negotiated group %q", raw.Group)
