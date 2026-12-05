@@ -5,7 +5,7 @@
 - Manage post-quantum cryptography keys.
 - Encrypt data with ML-KEM envelopes.
 - Sign artifacts with ML-DSA or SLH-DSA.
-- Inspect TLS endpoints for hybrid post-quantum cryptography.
+- Inspect TLS endpoints across classical, hybrid and standalone PQ configurations.
 - Score migration readiness.
 - Produce signed audit and transparency evidence.
 - Run local or remote key operations through `pqcd`.
@@ -24,7 +24,27 @@ service audit belong to OpenBao. This toolkit supplies cryptographic operations,
 assessment and portable evidence; Keyman supplies PKCS#11 token operations.
 See [architecture and scope](docs/architecture.md) for the integration boundary.
 
-## Release v1.0.0
+## Release v1.0.1
+
+[v1.0.1](https://github.com/helsingin/pqc/releases/tag/v1.0.1) expands migration
+probe coverage on Go 1.27.4 while retaining CIRCL, existing key/envelope formats
+and managed transport defaults.
+
+- Select explicit groups and TLS versions with `tls inspect` and `tls readiness`.
+- Build comparison plans with repeatable `--profile ID:GROUP:VERSION` selections,
+  including classical TLS 1.2, hybrid TLS 1.3 and standalone ML-KEM-1024.
+- Carry standalone KEM observations through migration reports, gates, CBOM and
+  signed evidence; distinguish inconclusive probes from absent algorithm support.
+- Exercise native ML-DSA certificate validation and document its cross-library
+  negotiation limits. The optional OpenSSL observer continues to cover affected
+  paths and capture the selected handshake signature.
+
+Building from source now requires Go 1.27.4 or newer. See the
+[migration workflow](docs/migration-workflow.md),
+[TLS inspection options](docs/tls-inspection.md) and
+[validation record](docs/authentication-observation-validation.md#go-127-migration-coverage--december-5-2026).
+
+### v1.0.0 baseline
 
 [v1.0.0](https://github.com/helsingin/pqc/releases/tag/v1.0.0) brings integrated
 OpenSSL authentication observation, migration gates/CBOM/signed evidence, and
@@ -55,8 +75,9 @@ policies. See [policy rules and compatibility](docs/cryptographic-policies.md).
 
 TLS inspection now captures verified certificate paths, including unsent roots,
 and reports the announced March 15, 2027 Chrome P-256 CA restriction separately
-from PQ/CNSA assessments. Managed TLS permits P-384 as the only classical
-fallback; standalone X25519/P-256-only peers must upgrade.
+from PQ/CNSA assessments. The toolkit's own managed client/daemon TLS permits
+P-384 as its only classical fallback. Inspection can explicitly probe legacy
+X25519/P-256 configurations without changing that transport policy.
 
 See [December 2026 migration guidance](docs/pqc-migration-2026.md) for CIRG's
 recommendations, browser-rule scope and transport compatibility details.
