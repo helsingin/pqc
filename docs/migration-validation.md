@@ -22,8 +22,9 @@ and linted locally, not executed on GitHub in this increment.
 | Workflow | YAML parsed and actionlint v1.7.7 passed |
 
 The installed Go 1.26.4 initially had 17 reachable standard-library advisories.
-The minimum module version is now Go 1.26.11; CI also tests Go 1.27.4. This addresses
-the runtime findings at the scan date, not future advisories. See the
+At the time of this validation, the minimum module version was Go 1.26.11 and CI
+also tested Go 1.27.4. This addressed the runtime findings at the scan date, not
+future advisories. See `go.mod` for the current minimum Go version. See the
 [Go release history](https://go.dev/doc/devel/release) and
 [GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859).
 

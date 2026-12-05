@@ -81,7 +81,7 @@ has been completed for this increment.
 
 ## Install
 
-Requires Go 1.26.11 or newer; use a patched release (Go 1.27.4 on the 1.27 branch).
+Requires Go 1.27.4 or newer. CI and release builds use the version declared in `go.mod`.
 
 ```sh
 go install github.com/helsingin/pqc/cmd/pqc@latest
