@@ -163,10 +163,22 @@ Scan local keys and TLS endpoints:
 ```sh
 pqc inventory scan --store ./dev-keys --target example.com:443 > inventory.json
 pqc tls inspect --json example.com:443
+pqc tls inspect --json --group P-384 --tls-version 1.2 legacy.example:443
+pqc tls inspect --json --group MLKEM1024 --tls-version 1.3 example.com:443
 pqc tls readiness --json example.com:443
 pqc inventory scan --store ./dev-keys --target example.com:443 --policy public-web-2029
 pqc readiness scan --store ./dev-keys --target example.com:443 > readiness.json
 ```
+
+Both TLS commands accept repeatable `--group` selections and an exact
+`--tls-version` (`1.2` or `1.3`). Explicit groups replace the default offers;
+omitting them preserves the existing behavior. Migration plans accept repeatable
+`--profile ID:GROUP:VERSION` selections, for example
+`--profile legacy:P-384:1.2 --profile hybrid:X25519MLKEM768:1.3 --profile pure:MLKEM1024:1.3`.
+These expand observation coverage without changing managed transport defaults.
+See [TLS inspection](tls-inspection.md) for group names and the Go 1.27 ML-DSA
+certificate-negotiation limitation, and [migration workflow](migration-workflow.md)
+for plan/scan/gate examples.
 
 The `public-web-2029` readiness policy models CA/B Forum Ballot SC-081v3's
 2029 public-web target: 47-day maximum certificate validity and 10-day maximum

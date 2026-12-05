@@ -1,10 +1,13 @@
 package main
 
 import (
+	"crypto/tls"
+	"flag"
 	"fmt"
 	"time"
 
 	pqc "github.com/helsingin/pqc"
+	"github.com/helsingin/pqc/migration"
 )
 
 func (a *app) runTLS(args []string) int {
@@ -37,6 +40,9 @@ func (a *app) runTLSInspect(args []string) int {
 	caFile := fs.String("ca", "", "CA PEM file for server verification")
 	insecure := fs.Bool("insecure-skip-verify", false, "skip certificate verification")
 	pqcPreferred := fs.Bool("pqc", true, "offer hybrids with P-384 fallback (false: Go defaults)")
+	var groups stringList
+	fs.Var(&groups, "group", "explicit key exchange group, e.g. MLKEM1024 or P-384 (repeatable; overrides default offers)")
+	version := fs.String("tls-version", "", "probe exactly TLS 1.2 or 1.3 (values: 1.2, 1.3)")
 	timeout := fs.Duration("timeout", 10*time.Second, "inspection timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -50,6 +56,9 @@ func (a *app) runTLSInspect(args []string) int {
 		Timeout:            *timeout,
 		InsecureSkipVerify: *insecure,
 		PQC:                *pqcPreferred,
+	}
+	if err := configureInspectionProfile(fs, &opts, groups, *version); err != nil {
+		return a.fail(err)
 	}
 	if *helper != "" {
 		opts.OpenSSL = &pqc.OpenSSLInspectOptions{HelperPath: *helper, HelperSHA256: *helperHash, SignatureAlgorithms: sigs}
@@ -96,6 +105,9 @@ func (a *app) runTLSReadiness(args []string) int {
 	caFile := fs.String("ca", "", "CA PEM file for server verification")
 	insecure := fs.Bool("insecure-skip-verify", false, "skip certificate verification")
 	pqcPreferred := fs.Bool("pqc", true, "offer hybrids with P-384 fallback (false: Go defaults)")
+	var groups stringList
+	fs.Var(&groups, "group", "explicit key exchange group, e.g. MLKEM1024 or P-384 (repeatable; overrides default offers)")
+	version := fs.String("tls-version", "", "probe exactly TLS 1.2 or 1.3 (values: 1.2, 1.3)")
 	timeout := fs.Duration("timeout", 10*time.Second, "inspection timeout")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -113,6 +125,9 @@ func (a *app) runTLSReadiness(args []string) int {
 		Timeout:            *timeout,
 		InsecureSkipVerify: *insecure,
 		PQC:                *pqcPreferred,
+	}
+	if err := configureInspectionProfile(fs, &opts, groups, *version); err != nil {
+		return a.fail(err)
 	}
 	if *helper != "" {
 		opts.OpenSSL = &pqc.OpenSSLInspectOptions{HelperPath: *helper, HelperSHA256: *helperHash, SignatureAlgorithms: sigs}
@@ -146,6 +161,50 @@ func (a *app) runTLSReadiness(args []string) int {
 	}
 	printTLSReadinessReport(a, report, readiness)
 	return 0
+}
+
+// Explicit probe offers do not change managed client/daemon transport defaults.
+func configureInspectionProfile(fs *flag.FlagSet, opts *pqc.TLSInspectOptions, groups []string, version string) error {
+	if version != "" {
+		switch version {
+		case "1.2":
+			opts.MinVersion, opts.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
+		case "1.3":
+			opts.MinVersion, opts.MaxVersion = tls.VersionTLS13, tls.VersionTLS13
+		default:
+			return fmt.Errorf("tls-version must be 1.2 or 1.3")
+		}
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	explicitPQC := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "pqc" {
+			explicitPQC = true
+		}
+	})
+	if explicitPQC && opts.PQC {
+		return fmt.Errorf("choose --group or --pqc=true, not both")
+	}
+	opts.PQC = false
+	seen := map[tls.CurveID]bool{}
+	for _, name := range groups {
+		group, err := migration.Group(name)
+		if err != nil {
+			return err
+		}
+		if seen[group] {
+			return fmt.Errorf("duplicate probe group %q", name)
+		}
+		seen[group] = true
+		// PQ key exchange mechanisms are defined only for TLS 1.3.
+		if version == "1.2" && (group == tls.MLKEM1024 || group == tls.X25519MLKEM768 || group == tls.SecP256r1MLKEM768 || group == tls.SecP384r1MLKEM1024) {
+			return fmt.Errorf("PQ key exchange group requires TLS 1.3")
+		}
+		opts.CurvePreferences = append(opts.CurvePreferences, group)
+	}
+	return nil
 }
 
 func printTLSReport(a *app, report pqc.TLSReport) {
@@ -212,6 +271,12 @@ func (a *app) printTLSUsage() {
 	_, _ = fmt.Fprint(a.stderr, `Usage:
   pqc tls inspect [--json] [--crypto-policy POLICY] [--server-name NAME] HOST:PORT
   pqc tls readiness [--json] [--policy public-web-2029] [--crypto-policy POLICY] [--server-name NAME] HOST:PORT
+
+Probe selection (both commands): --group NAME [--group NAME ...] --tls-version 1.2|1.3
+Groups: X25519, P-256, P-384, P-521, X25519MLKEM768,
+  SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024.
+Explicit groups replace default offers; PQ groups require TLS 1.3.
+Omitting these flags retains existing inspection defaults.
 
 Optional observer: --openssl-helper FILE --openssl-sha256 TRUSTED_SHA256
   [--signature-algorithm mldsa65 ...] [--ca exclusive-roots.pem]

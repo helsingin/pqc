@@ -64,7 +64,7 @@ def main():
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
             sigalg = alg.lower().replace('-', '')
-            server_args = [openssl, 's_server', '-accept', f'127.0.0.1:{port}', '-cert', str(leaf), '-key', str(key), '-tls1_3', '-groups', 'X25519MLKEM768', '-sigalgs', sigalg, '-www', '-quiet']
+            server_args = [openssl, 's_server', '-accept', f'127.0.0.1:{port}', '-cert', str(leaf), '-key', str(key), '-tls1_3', '-groups', 'X25519MLKEM768:MLKEM1024:P-384', '-sigalgs', sigalg, '-www', '-quiet']
             server = subprocess.Popen(server_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 deadline = time.monotonic() + 10
@@ -92,20 +92,70 @@ def main():
                         raise RuntimeError('Negative check failed for an unexpected reason: ' + diagnostic)
                 reject(base + ['-CAfile', wrong_ca, '-verify_hostname', 'localhost'], ['unable to get local issuer certificate', 'unable to verify the first certificate'])
                 reject(base + ['-CAfile', ca, '-verify_hostname', 'wrong.invalid'], ['hostname mismatch'])
+                # Go 1.27 omits ML-DSA from signature_algorithms_cert. OpenSSL
+                # rejects an all-ML-DSA chain, despite Go's native primitive support.
+                native = [pqc, 'tls', 'inspect', '--json', '--ca', ca,
+                          '--server-name', 'localhost', '--tls-version', '1.3']
+                native_full_pq = []
+                for group in ('P-384', 'X25519MLKEM768', 'MLKEM1024'):
+                    # Server implementations/versions differ in enforcing certificate
+                    # signature offers. Record the outcome; never count a failure as
+                    # authenticated support or assume it proves algorithm absence.
+                    result_go = subprocess.run([str(x) for x in native + ['--group', group, f'127.0.0.1:{port}']], capture_output=True, timeout=30)
+                    if result_go.returncode:
+                        if result_go.returncode != 1 or b'handshake failure' not in result_go.stderr or result_go.stdout:
+                            raise RuntimeError('Unexpected native all-ML-DSA probe failure')
+                        native_full_pq.append({'group': group, 'outcome': 'inconclusive', 'error': result_go.stderr.decode().strip()})
+                    else:
+                        observed_go = json.loads(result_go.stdout)
+                        expected_group = 'CurveP384' if group == 'P-384' else group
+                        if (not observed_go['verified'] or observed_go['key_exchange'] != expected_group
+                                or observed_go.get('handshake_signature')
+                                or observed_go['hybrid_pqc_key_exchange'] != (group == 'X25519MLKEM768')
+                                or len(observed_go.get('verified_chains', [])) != 1
+                                or len(observed_go['verified_chains'][0]) != 2
+                                or any(c['public_key_oid'] != observed_go['leaf']['public_key_oid'] for c in observed_go['verified_chains'][0])):
+                            raise RuntimeError('Unexpected native all-ML-DSA observation')
+                        native_full_pq.append({'group': group, 'outcome': 'observed', 'verified': True, 'handshake_signature': 'unknown'})
+                native_plan = run([pqc, 'migration', 'plan', '--target', f'localhost:{port}', '--ca', ca,
+                                   '--profile', 'classical:P-384:1.3', '--profile', 'hybrid:X25519MLKEM768:1.3',
+                                   '--profile', 'pure:MLKEM1024:1.3']).stdout
+                native_plan_path = tmp / 'native-plan.json'; native_plan_path.write_bytes(native_plan)
+                native_matrix_path = tmp / 'native-matrix.json'
+                native_matrix_path.write_bytes(run([pqc, 'migration', 'scan', native_plan_path]).stdout)
+                native_matrix = json.loads(native_matrix_path.read_bytes())
+                if not native_matrix['complete'] or len(native_matrix['probes']) != 3:
+                    raise RuntimeError('Native all-ML-DSA matrix is incomplete')
+                for probe, direct in zip(native_matrix['probes'], native_full_pq):
+                    if probe['outcome'] != direct['outcome']:
+                        raise RuntimeError('Native all-ML-DSA matrix differs from the direct probe')
+                    if probe['outcome'] == 'inconclusive':
+                        if probe.get('report') or 'handshake failure' not in probe['error']:
+                            raise RuntimeError('Native failure was not retained as inconclusive')
+                    elif not probe['report']['verified'] or probe['report'].get('handshake_signature'):
+                        raise RuntimeError('Native observation lost its verification scope')
+                rejected = run([pqc, 'migration', 'gate', '--require-profile', 'pure', '--require-pq-authentication', native_matrix_path], ok=False)
+                if rejected.returncode != 3:
+                    raise RuntimeError('Native observation with unobserved handshake signature passed authentication gate')
                 if args.observer:
                     helper = pathlib.Path(args.observer).resolve()
                     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
                     inspect = [pqc,'tls','inspect','--json','--openssl-helper',helper,'--openssl-sha256',helper_hash,'--signature-algorithm',sigalg,'--ca',ca,'--server-name','localhost']
+                    standalone = json.loads(run(inspect + ['--group', 'MLKEM1024', '--tls-version', '1.3', f'127.0.0.1:{port}']).stdout)
+                    if (not standalone['verified'] or standalone['key_exchange'] != 'MLKEM1024'
+                            or standalone['hybrid_pqc_key_exchange'] or standalone['handshake_signature'] != sigalg
+                            or standalone['authentication']['status'] != 'post_quantum'):
+                        raise RuntimeError('OpenSSL standalone observation is inconsistent')
                     observed = json.loads(run(inspect + [f'127.0.0.1:{port}']).stdout)
                     if observed['handshake_signature'] != sigalg or observed['authentication']['status'] != 'post_quantum' or not observed['verified']:
                         raise RuntimeError('PQ authentication was not observed on the real connection: '+json.dumps(observed))
-                    plan = json.loads(run([pqc,'migration','plan','--target',f'localhost:{port}','--ca',ca,'--observer','openssl','--helper-sha256',helper_hash,'--signature-algorithm',sigalg]).stdout)
+                    plan = json.loads(run([pqc,'migration','plan','--target',f'localhost:{port}','--ca',ca,'--observer','openssl','--helper-sha256',helper_hash,'--signature-algorithm',sigalg,'--profile','hybrid-768:X25519MLKEM768:1.3','--profile','pure:MLKEM1024:1.3']).stdout)
                     plan['targets'][0]['dial_address'] = f'127.0.0.1:{port}'
-                    plan['profiles'] = [plan['profiles'][0]]
                     plan_path=tmp/'plan.json';plan_path.write_text(json.dumps(plan))
                     matrix=run([pqc,'migration','scan','--openssl-helper',helper,'--openssl-sha256',helper_hash,plan_path]).stdout
                     matrix_path=tmp/'matrix.json';matrix_path.write_bytes(matrix)
                     run([pqc,'migration','gate','--require-profile','hybrid-768','--require-hybrid','--require-pq-authentication',matrix_path])
+                    run([pqc,'migration','gate','--require-profile','pure','--require-pq-authentication',matrix_path])
                     run([pqc,'migration','diff',matrix_path,matrix_path])
                     run([pqc,'migration','impact','--from','pqc-v1','--to','cnsa2-2026-v1',matrix_path])
                     # Sign the exact observed bytes, then verify using only public material.
@@ -138,7 +188,7 @@ def main():
                     server.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     server.kill(); server.wait()
-            results.append({'algorithm': alg, 'independent_signature_verifier': 'pqc/CIRCL', 'certificate_sha256': result['certificate_sha256'], 'tls_client_and_server': version, 'tls_version': 'TLS 1.3', 'group': 'X25519MLKEM768', 'certificate_authentication': alg, 'integrated_observer_tested': bool(args.observer), 'positive': True, 'negative_checks': ['corrupt signature', 'wrong issuer', 'untrusted CA', 'wrong hostname', 'classical signature downgrade']})
+            results.append({'algorithm': alg, 'independent_signature_verifier': 'pqc/CIRCL', 'certificate_sha256': result['certificate_sha256'], 'tls_client_and_server': version, 'tls_version': 'TLS 1.3', 'group': 'X25519MLKEM768', 'certificate_authentication': alg, 'integrated_observer_tested': bool(args.observer), 'native_go_full_pq_path': {'probes': native_full_pq, 'limitation': 'Go 1.27 omits ML-DSA certificate-signature offers; some servers reject these handshakes', 'pq_authentication_gate_rejected': True}, 'openssl_standalone_tested': bool(args.observer), 'positive': True, 'negative_checks': ['corrupt signature', 'wrong issuer', 'untrusted CA', 'wrong hostname', 'classical signature downgrade']})
             if args.keep_public_fixtures:
                 output = pathlib.Path(args.keep_public_fixtures); output.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ca, output / ca.name); shutil.copyfile(leaf, output / leaf.name)
@@ -149,7 +199,7 @@ def main():
             run([openssl,'x509','-req','-in',csr,'-CA',classical_ca,'-CAkey',classical_key,'-set_serial','3','-days','1','-extfile',ext,'-out',mixed])
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-            server=subprocess.Popen([openssl,'s_server','-accept',f'127.0.0.1:{port}','-cert',str(mixed),'-key',str(key),'-tls1_3','-groups','X25519MLKEM768','-www','-quiet'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            server=subprocess.Popen([openssl,'s_server','-accept',f'127.0.0.1:{port}','-cert',str(mixed),'-key',str(key),'-tls1_3','-groups','X25519MLKEM768:MLKEM1024:P-384','-www','-quiet'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
                 deadline=time.monotonic()+10
                 while True:
@@ -159,14 +209,47 @@ def main():
                     except OSError:
                         if time.monotonic()>deadline:raise RuntimeError('Mixed-chain server readiness timeout')
                         time.sleep(.05)
+                native = [pqc, 'tls', 'inspect', '--json', '--ca', classical_ca,
+                          '--server-name', 'localhost', '--tls-version', '1.3']
+                for group in ('P-384', 'X25519MLKEM768', 'MLKEM1024'):
+                    probe = native + ['--group', group, f'127.0.0.1:{port}']
+                    native_report = json.loads(run(probe).stdout)
+                    expected_group = 'CurveP384' if group == 'P-384' else group
+                    if (not native_report['verified'] or native_report['key_exchange'] != expected_group
+                            or native_report.get('handshake_signature')
+                            or native_report['hybrid_pqc_key_exchange'] != (group == 'X25519MLKEM768')
+                            or len(native_report.get('verified_chains', [])) != 1
+                            or native_report['leaf']['public_key_oid'] != '2.16.840.1.101.3.4.3.19'):
+                        raise RuntimeError('Native Go mixed-chain probe lost trust/group/signature scope')
+                    for flag, value in (('--server-name', 'wrong.invalid'), ('--ca', wrong_ca)):
+                        bad = list(probe); bad[bad.index(flag) + 1] = value
+                        rejected = json.loads(run(bad).stdout)
+                        if rejected['verified'] or not rejected.get('verification_error') or rejected.get('verified_chains'):
+                            raise RuntimeError('Native Go probe accepted invalid identity/trust')
+                native_plan = run([pqc, 'migration', 'plan', '--target', f'localhost:{port}', '--ca', classical_ca,
+                                   '--profile', 'classical:P-384:1.3', '--profile', 'hybrid:X25519MLKEM768:1.3',
+                                   '--profile', 'pure:MLKEM1024:1.3']).stdout
+                native_plan_path.write_bytes(native_plan)
+                native_matrix_path.write_bytes(run([pqc, 'migration', 'scan', native_plan_path]).stdout)
+                native_matrix = json.loads(native_matrix_path.read_bytes())
+                if any(p['outcome'] != 'observed' or not p['report']['verified'] for p in native_matrix['probes']):
+                    raise RuntimeError('Native mixed-path migration observations missing')
+                run([pqc, 'migration', 'gate', '--require-profile', 'pure', native_matrix_path])
+                for requirement in ('--require-hybrid', '--require-pq-authentication'):
+                    rejection = run([pqc, 'migration', 'gate', '--require-profile', 'pure', requirement, native_matrix_path], ok=False)
+                    if rejection.returncode != 3: raise RuntimeError('Expected native evidence gate failure')
+                native_cbom = json.loads(run([pqc, 'migration', 'cbom', native_matrix_path]).stdout)
+                if not any(c['name'] == 'MLKEM1024' and c['cryptoProperties']['algorithmProperties']['primitive'] == 'kem'
+                           for c in native_cbom['components']):
+                    raise RuntimeError('Native CBOM lost standalone KEM')
                 report=json.loads(run([pqc,'tls','inspect','--json','--openssl-helper',helper,'--openssl-sha256',helper_hash,'--ca',classical_ca,'--server-name','localhost',f'127.0.0.1:{port}']).stdout)
                 if not report['verified'] or report['authentication']['status']!='mixed' or report['handshake_signature']!='mldsa87':raise RuntimeError('Mixed authentication misclassified')
-                results.append({'algorithm':'ML-DSA-87 leaf / P-384 issuer','positive':True,'authentication':'mixed','integrated_observer_tested':True})
+                results.append({'algorithm':'ML-DSA-87 leaf / P-384 issuer','positive':True,'authentication':'mixed','integrated_observer_tested':True,'native_go_groups':['P-384','X25519MLKEM768','MLKEM1024'],'native_go_handshake_signature':'unknown','native_go_negative_checks':['wrong hostname','untrusted CA','hybrid requirement on standalone','PQ authentication gate without handshake signature observation']})
             finally:
                 server.terminate()
                 try:server.wait(timeout=5)
                 except subprocess.TimeoutExpired:server.kill();server.wait()
-    print(json.dumps({'schema': 'pqc.auth-interop-run.v1', 'openssl': version, 'pqc_binary_sha256': hashlib.sha256(pqc.read_bytes()).hexdigest(), 'results': results, 'scope': 'Loopback OpenSSL TLS plus independent CIRCL certificate-signature verification; no browser acceptance or hardware certification claimed'}, indent=2))
+    print(json.dumps({'schema': 'pqc.auth-interop-run.v1', 'openssl': version, 'go_version': native_matrix['tool']['go_version'], 'pqc_binary_sha256': hashlib.sha256(pqc.read_bytes()).hexdigest(), 'results': results, 'scope': 'Loopback native Go and OpenSSL TLS plus CIRCL certificate-signature verification. Native Go reports certificate paths, not the selected handshake signature. No browser acceptance or hardware certification claimed'}, indent=2))
 
 
 if __name__ == '__main__':

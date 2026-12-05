@@ -37,12 +37,17 @@ func readMatrix(path string) (migration.Matrix, error) {
 func (a *app) runMigration(args []string) int {
 	if len(args) == 0 || args[0] == "help" {
 		fmt.Fprintln(a.stderr, `Usage:
-  pqc migration plan [--target HOST:PORT ...] [--ca FILE] [--observer openssl --helper-sha256 HASH]
+  pqc migration plan [--target HOST:PORT ...] [--profile ID:GROUP:VERSION ...] [--ca FILE] [--observer openssl --helper-sha256 HASH]
   pqc migration scan [--total-timeout 5m] [--openssl-helper FILE --openssl-sha256 HASH] plan.json
   pqc migration diff before.json after.json
   pqc migration impact --from POLICY --to POLICY [--max-age 24h] observations.json
   pqc migration gate --require-profile ID [--require-profile ID ...] [--require-hybrid] [--require-pq-authentication] [--max-age 24h] observations.json
   pqc migration cbom observations.json
+
+Profiles: --profile ID:GROUP:1.2 or ID:GROUP:1.3 (repeatable; replaces defaults).
+Groups: X25519, P-256, P-384, P-521, X25519MLKEM768,
+  SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024.
+PQ key exchange groups require TLS 1.3. Omitting --profile retains the four default probes.
 
 All commands output JSON. A failed gate exits 3; malformed input/operation failure exits 1.
 A scan records individual failures as inconclusive; use a gate to enforce deployment requirements.
@@ -56,7 +61,8 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 	fs := a.flagSet("pqc migration " + args[0])
 	switch args[0] {
 	case "plan":
-		var targets stringList
+		var targets, profiles stringList
+		fs.Var(&profiles, "profile", "explicit ID:GROUP:VERSION profile, e.g. pure:MLKEM1024:1.3 (repeatable; replaces defaults)")
 		fs.Var(&targets, "target", "authorized endpoint (repeatable)")
 		ca := fs.String("ca", "", "exclusive PEM trust roots")
 		observer := fs.String("observer", "go", "go or openssl")
@@ -71,6 +77,16 @@ Observations do not authorize a target: supply only endpoints you are permitted 
 			return a.fail(fmt.Errorf("plan requires --target"))
 		}
 		p := migration.Plan{Schema: migration.PlanSchema, TimeoutMillis: int(timeout.Milliseconds()), CryptoPolicy: pqc.CryptoPolicyPQC, Trusts: []migration.Trust{{ID: "system", Mode: "system"}}, Profiles: []migration.Profile{{ID: "hybrid-768", Group: "X25519MLKEM768", TLSVersion: "TLS 1.3"}, {ID: "hybrid-p256", Group: "SecP256r1MLKEM768", TLSVersion: "TLS 1.3"}, {ID: "hybrid-1024", Group: "SecP384r1MLKEM1024", TLSVersion: "TLS 1.3"}, {ID: "p384", Group: "P-384", TLSVersion: "TLS 1.3"}}}
+		if len(profiles) > 0 {
+			p.Profiles = nil
+			for _, value := range profiles {
+				parts := strings.Split(value, ":")
+				if len(parts) != 3 || (parts[2] != "1.2" && parts[2] != "1.3") {
+					return a.fail(fmt.Errorf("profile must be ID:GROUP:1.2 or ID:GROUP:1.3"))
+				}
+				p.Profiles = append(p.Profiles, migration.Profile{ID: parts[0], Group: parts[1], TLSVersion: "TLS " + parts[2]})
+			}
+		}
 		if *observer == "openssl" {
 			p.Observer = &migration.Observer{Backend: "openssl", HelperSHA256: *helperHash, SignatureAlgorithms: sigs}
 		} else if *observer != "go" || *helperHash != "" || len(sigs) > 0 {

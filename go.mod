@@ -1,6 +1,6 @@
 module github.com/helsingin/pqc
 
-go 1.26.11
+go 1.27.4
 
 // Withdrawn milestone releases: direct Keyman adapter and audit-retry scope removed.
 retract [v0.2.1, v0.2.2]

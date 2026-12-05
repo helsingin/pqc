@@ -149,6 +149,8 @@ func Group(name string) (tls.CurveID, error) {
 		return tls.SecP256r1MLKEM768, nil
 	case "SecP384r1MLKEM1024":
 		return tls.SecP384r1MLKEM1024, nil
+	case "MLKEM1024":
+		return tls.MLKEM1024, nil
 	case "X25519":
 		return tls.X25519, nil
 	case "P-256":
@@ -233,8 +235,8 @@ func (p Plan) Validate() error {
 		if err != nil {
 			return err
 		}
-		if tlsv == tls.VersionTLS12 && hybrid(g) {
-			return fmt.Errorf("migration: hybrid group requires TLS 1.3")
+		if tlsv == tls.VersionTLS12 && (hybrid(g) || g == tls.MLKEM1024) {
+			return fmt.Errorf("migration: PQ key exchange group requires TLS 1.3")
 		}
 	}
 	if err := unique(ids); err != nil {

@@ -125,6 +125,8 @@ func ExportCBOM(m Matrix) (CBOM, error) {
 			primitive := "key-agree"
 			if r.HybridPQCKeyExchange {
 				primitive = "combiner"
+			} else if r.KeyExchange == "MLKEM1024" {
+				primitive = "kem"
 			}
 			if r.Observer != nil {
 				service.Properties = append(service.Properties, Property{"pqc:observer", r.Observer.Backend + " " + r.Observer.Version}, Property{"pqc:observer-sha256", r.Observer.HelperSHA256}, Property{"pqc:authentication", pqc.EvaluateTLSAuthentication(*r).Status})

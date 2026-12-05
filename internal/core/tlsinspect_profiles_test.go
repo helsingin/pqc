@@ -59,7 +59,7 @@ func TestTLSInspectionExplicitProfiles(t *testing.T) {
 		name   string
 		group  tls.CurveID
 		hybrid bool
-	}{{"classical", tls.X25519, false}, {"hybrid", tls.X25519MLKEM768, true}} {
+	}{{"classical", tls.X25519, false}, {"hybrid", tls.X25519MLKEM768, true}, {"standalone", tls.MLKEM1024, false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			addr, roots, counter := inspectionServer(t, []tls.CurveID{tc.group})
 			opts := TLSInspectOptions{ServerName: "inspection.example", DialAddress: addr, RootCAs: roots, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tc.group}}
