@@ -38,8 +38,14 @@ transparency checkpoints along with the rest of each TLS report.
 Key exchange, certificate public-key algorithm and certificate issuer-signature
 algorithm are distinct. Go's public connection state does not expose the selected
 handshake signature scheme; do not substitute the certificate signature for it.
-Support is limited to the installed Go TLS implementation. These controls do not
-add pure ML-KEM groups, ML-DSA certificate authentication or unsupported protocols.
+Go 1.27 supports native ML-DSA certificate authentication and standalone
+ML-KEM-1024 key exchange. Go API callers can explicitly select `tls.MLKEM1024`
+through `CurvePreferences`. The CLI migration profiles and OpenSSL helper group
+mapping have not yet been extended to expose that standalone group. Managed
+transport defaults and `--tls-require-pqc` still use the existing hybrid groups.
+Native ML-DSA support does not expose the selected handshake signature through
+Go's public connection state, so that observation remains unknown without the
+OpenSSL helper. The toolchain upgrade does not establish strict CNSA enforcement.
 
 Tests cover classical/hybrid TLS 1.3 profiles, numeric destination pinning,
 hostname validation, single-connection trust failure, public certificate evidence,

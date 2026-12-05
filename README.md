@@ -82,6 +82,9 @@ has been completed for this increment.
 ## Install
 
 Requires Go 1.27.4 or newer. CI and release builds use the version declared in `go.mod`.
+The Go 1.27 upgrade retains CIRCL, existing key/envelope formats and managed TLS
+defaults. See [TLS inspection](docs/tls-inspection.md) for native capabilities and
+the features currently exposed by this project.
 
 ```sh
 go install github.com/helsingin/pqc/cmd/pqc@latest
